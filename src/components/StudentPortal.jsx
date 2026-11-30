@@ -40,7 +40,7 @@ export default function StudentPortal({
   announcements = [],
   lessons = [],
   completedLessonIds = [],
-  assignments,
+  assignments = [],
   gradebook,
   attendance,
   onToggleLessonComplete,
@@ -421,7 +421,14 @@ export default function StudentPortal({
 
       {tab === 'assignments' && (
         <div className="space-y-3">
-          {assignments.map(a => {
+          {assignments.length === 0 ? (
+            <div className="glass-card p-12 text-center space-y-2">
+              <div className="text-5xl">📝</div>
+              <p className="text-base font-bold text-slate-700">No assignments posted yet</p>
+              <p className="text-xs text-slate-400">Your upcoming homework and quizzes will appear here.</p>
+            </div>
+          ) : (
+          assignments.map(a => {
             const sub = a.submissions?.[student.id];
             return (
               <div key={a.id} className="glass-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -462,7 +469,8 @@ export default function StudentPortal({
                 </button>
               </div>
             );
-          })}
+          })
+          )}
         </div>
       )}
 

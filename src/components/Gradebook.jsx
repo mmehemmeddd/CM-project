@@ -61,10 +61,12 @@ export default function Gradebook({
 
     columns.forEach(col => {
       const raw = studentScores[col.id];
-      if (raw !== undefined && raw !== '' && !isNaN(Number(raw))) {
-        const pct = Math.min(100, Math.max(0, (Number(raw) / col.maxScore) * 100));
-        weightedSum += pct * col.weight;
-        totalWeight += col.weight;
+      const maxScore = Number(col.maxScore) > 0 ? Number(col.maxScore) : 100;
+      const weight = Number(col.weight) > 0 ? Number(col.weight) : 0;
+      if (raw !== undefined && raw !== '' && !isNaN(Number(raw)) && weight > 0) {
+        const pct = Math.min(100, Math.max(0, (Number(raw) / maxScore) * 100));
+        weightedSum += pct * weight;
+        totalWeight += weight;
       }
     });
 

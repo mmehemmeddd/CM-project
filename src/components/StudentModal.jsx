@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { X, Award, AlertTriangle, Plus, Minus, Flame, GraduationCap, Heart } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { academicRewards, behaviorRewards, penaltyReasons } from '../data/defaults';
@@ -11,6 +11,9 @@ export default function StudentModal({ student, onClose, onUpdatePoints }) {
   const [customPoints, setCustomPoints] = useState(5);
   const [teacherNote, setTeacherNote] = useState('');
   const [shaking, setShaking] = useState(false);
+  const shakeTimerRef = useRef(null);
+
+  useEffect(() => () => clearTimeout(shakeTimerRef.current), []);
 
   const streak = student.streak || 0;
   const hasCombo = streak >= 3;
@@ -36,7 +39,8 @@ export default function StudentModal({ student, onClose, onUpdatePoints }) {
     setTeacherNote('');
     playPenaltySound();
     setShaking(true);
-    setTimeout(() => setShaking(false), 500);
+    clearTimeout(shakeTimerRef.current);
+    shakeTimerRef.current = setTimeout(() => setShaking(false), 500);
   };
 
   const handleCustom = (isPositive) => {

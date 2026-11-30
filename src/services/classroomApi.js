@@ -54,10 +54,16 @@ function readLocal(key, fallback) {
   }
 }
 
+let lastSnapshotTime = 0;
+
 function writeLocal(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-    saveDailySnapshot();
+    const now = Date.now();
+    if (now - lastSnapshotTime > 30000) {
+      lastSnapshotTime = now;
+      saveDailySnapshot();
+    }
   } catch (err) {
     console.warn('localStorage write failed:', err);
   }
@@ -267,7 +273,7 @@ export const classroomApi = {
 
   // ─── Announcements ─────────────────────────────────────────
   async getAnnouncements() {
-    return readLocal(KEYS.ANNOUNCEMENTS, [
+    return readCloudOrLocal(KEYS.ANNOUNCEMENTS, [
       {
         id: 'ann-1',
         text: 'Welcome to ClassPulse! Check the Assignments tab for this week’s tasks.',
@@ -382,7 +388,7 @@ export const classroomApi = {
 
   // ─── Rules ─────────────────────────────────────────────────
   async getRules() {
-    return readLocal(KEYS.RULES, defaultRules);
+    return readCloudOrLocal(KEYS.RULES, defaultRules);
   },
 
   async addRule(text, icon) {
@@ -418,7 +424,7 @@ export const classroomApi = {
 
   // ─── Routines ──────────────────────────────────────────────
   async getRoutines() {
-    return readLocal(KEYS.ROUTINES, defaultRoutines);
+    return readCloudOrLocal(KEYS.ROUTINES, defaultRoutines);
   },
 
   async toggleRoutine(id) {
@@ -447,7 +453,7 @@ export const classroomApi = {
 
   // ─── Attendance ────────────────────────────────────────────
   async getAttendance() {
-    return readLocal(KEYS.ATTENDANCE, defaultAttendance);
+    return readCloudOrLocal(KEYS.ATTENDANCE, defaultAttendance);
   },
 
   async saveAttendanceDay(date, dayRecords) {
@@ -459,7 +465,7 @@ export const classroomApi = {
 
   // ─── Assignments & Gradebook Sync ──────────────────────────
   async getAssignments() {
-    return readLocal(KEYS.ASSIGNMENTS, defaultAssignments);
+    return readCloudOrLocal(KEYS.ASSIGNMENTS, defaultAssignments);
   },
 
   async saveAssignment(assignment) {
@@ -590,7 +596,7 @@ export const classroomApi = {
 
   // ─── Gradebook ─────────────────────────────────────────────
   async getGradebook() {
-    return readLocal(KEYS.GRADEBOOK, defaultGradebook);
+    return readCloudOrLocal(KEYS.GRADEBOOK, defaultGradebook);
   },
 
   async saveGradebook(gradebook) {
@@ -600,7 +606,7 @@ export const classroomApi = {
 
   // ─── Lesson Plans (with Real-Time Firestore Sync) ───────────
   async getLessonPlans() {
-    const list = readLocal(KEYS.LESSONS, defaultLessonPlans);
+    const list = await readCloudOrLocal(KEYS.LESSONS, defaultLessonPlans);
     return [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   },
 
@@ -709,7 +715,7 @@ export const classroomApi = {
 
   // ─── Logs & Reset ──────────────────────────────────────────
   async getActivityLogs() {
-    return readLocal(KEYS.LOGS, []);
+    return readCloudOrLocal(KEYS.LOGS, []);
   },
 
   async resetSemesterPoints() {

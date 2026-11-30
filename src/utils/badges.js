@@ -1,4 +1,4 @@
-import { levelBadges } from '../data/defaults';
+import { levelBadges } from '../data/defaults.js';
 
 export function getLevelInfo(points) {
   const current = levelBadges.find(l => points >= l.min && points <= l.max) || levelBadges[0];

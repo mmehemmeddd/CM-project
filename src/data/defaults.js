@@ -1,4 +1,4 @@
-import { initialStudents } from './initialStudents';
+import { initialStudents } from './initialStudents.js';
 
 export const defaultStudents = initialStudents;
 

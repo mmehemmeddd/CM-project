@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Home,
@@ -16,21 +16,21 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { classroomApi } from './services/classroomApi';
-import { playRewardSound } from './utils/sounds';
 import { useAuth } from './context/AuthContext';
 import LoginScreen from './components/LoginScreen';
 import Dashboard from './components/Dashboard';
 import StudentGrid from './components/StudentGrid';
-import AttendanceTracker from './components/AttendanceTracker';
-import AssignmentsHub from './components/AssignmentsHub';
-import Gradebook from './components/Gradebook';
-import LessonPlans from './components/LessonPlans';
 import QuickBar from './components/QuickBar';
 import RandomPicker from './components/RandomPicker';
-import AnalyticsReports from './components/AnalyticsReports';
-import SettingsPanel from './components/SettingsPanel';
 import StudentModal from './components/StudentModal';
-import StudentPortal from './components/StudentPortal';
+
+const AttendanceTracker = lazy(() => import('./components/AttendanceTracker'));
+const AssignmentsHub = lazy(() => import('./components/AssignmentsHub'));
+const Gradebook = lazy(() => import('./components/Gradebook'));
+const LessonPlans = lazy(() => import('./components/LessonPlans'));
+const AnalyticsReports = lazy(() => import('./components/AnalyticsReports'));
+const SettingsPanel = lazy(() => import('./components/SettingsPanel'));
+const StudentPortal = lazy(() => import('./components/StudentPortal'));
 
 const TEACHER_NAV = [
   { id: 'home', label: 'Home', icon: Home },
@@ -61,7 +61,6 @@ export default function App() {
   const [rules, setRules] = useState([]);
   const [routines, setRoutines] = useState([]);
   const [logs, setLogs] = useState([]);
-  const [boss, setBoss] = useState(null);
   const [gradebook, setGradebook] = useState(null);
   const [lessons, setLessons] = useState([]);
   const [attendance, setAttendance] = useState({});
@@ -80,12 +79,11 @@ export default function App() {
   useEffect(() => {
     let mounted = true;
     async function loadAll() {
-      const [st, ru, ro, lo, bo, gb, lp, att, ass, ann] = await Promise.all([
+      const [st, ru, ro, lo, gb, lp, att, ass, ann] = await Promise.all([
         classroomApi.getStudents(),
         classroomApi.getRules(),
         classroomApi.getRoutines(),
         classroomApi.getActivityLogs(),
-        classroomApi.getBoss(),
         classroomApi.getGradebook(),
         classroomApi.getLessonPlans(),
         classroomApi.getAttendance(),
@@ -97,7 +95,6 @@ export default function App() {
       setRules(ru);
       setRoutines(ro);
       setLogs(lo);
-      setBoss(bo);
       setGradebook(gb);
       setLessons(lp);
       setAttendance(att);
@@ -173,7 +170,6 @@ export default function App() {
     if (restored) {
       setStudents(restored.students);
       setLogs(restored.logs);
-      setBoss(restored.boss);
     }
     clearInterval(undoTimerRef.current);
     setUndoToast(null);
@@ -182,20 +178,7 @@ export default function App() {
   const applyPointResult = useCallback((res, label, points) => {
     setStudents(res.students);
     setLogs(res.logs);
-    setBoss(res.boss);
     triggerUndoToast(`${label} (${points > 0 ? '+' : ''}${points} pts)`, res.prevSnapshot);
-
-    if (res.justDefeated) {
-      setTimeout(() => {
-        playRewardSound();
-        confetti({
-          particleCount: 200,
-          spread: 120,
-          origin: { y: 0.5 },
-          colors: ['#6366f1', '#10b981', '#fbbf24', '#f43f5e'],
-        });
-      }, 250);
-    }
   }, [triggerUndoToast]);
 
   const updateStudentPoints = useCallback(async (studentId, points, reason, note = '') => {
@@ -262,33 +245,6 @@ export default function App() {
     setStudents(res.students);
     setLogs(res.logs);
   }, []);
-
-  const handleResetBoss = useCallback(async () => {
-    if (!boss) return;
-    const updated = await classroomApi.saveBoss({ ...boss, hp: boss.maxHp });
-    setBoss(updated);
-  }, [boss]);
-
-  const handleNextBoss = useCallback(async () => {
-    if (!boss) return;
-    const bossRoster = [
-      { name: 'The Noise Dragon', emoji: '🐉', reward: '5-Minute Dance Party & Free Time!' },
-      { name: 'Captain Distraction', emoji: '👾', reward: 'Extra Recess / Brain Break!' },
-      { name: 'The Homework Goblin', emoji: '👹', reward: 'No-Homework Weekend Pass!' },
-      { name: 'Sir Chatterbox', emoji: '🤖', reward: 'Class Movie / Popcorn Afternoon!' },
-    ];
-    const nextLevel = boss.level + 1;
-    const nextTemplate = bossRoster[(nextLevel - 1) % bossRoster.length];
-    const nextMaxHp = 200 + (nextLevel - 1) * 50;
-    const updated = await classroomApi.saveBoss({
-      ...boss,
-      ...nextTemplate,
-      level: nextLevel,
-      maxHp: nextMaxHp,
-      hp: nextMaxHp,
-    });
-    setBoss(updated);
-  }, [boss]);
 
   const handleSaveAttendanceDay = useCallback(async (date, dayRecords) => {
     const updated = await classroomApi.saveAttendanceDay(date, dayRecords);
@@ -370,7 +326,6 @@ export default function App() {
       setRules(data.rules);
       setRoutines(data.routines);
       setLogs(data.logs || []);
-      if (data.boss) setBoss(data.boss);
       if (data.gradebook) setGradebook(data.gradebook);
       if (data.lessons) setLessons(data.lessons);
       if (data.attendance) setAttendance(data.attendance);
@@ -591,25 +546,33 @@ export default function App() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-3 py-4 md:px-6 md:py-6">
-        {role === 'teacher' ? (
-          renderTeacherContent()
-        ) : (
-          <StudentPortal
-            student={activeStudentProfile}
-            userEmail={user?.email}
-            rules={rules}
-            routines={routines}
-            announcements={announcements}
-            lessons={lessons}
-            completedLessonIds={completedLessonIds}
-            assignments={assignments}
-            gradebook={gradebook}
-            attendance={attendance}
-            onToggleLessonComplete={handleToggleLessonComplete}
-            onSubmitAssignment={handleSubmitAssignment}
-            onUpdateAvatar={handleUpdateStudentAvatar}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="glass-card p-10 text-center text-sm font-semibold text-slate-400">
+              Loading view...
+            </div>
+          }
+        >
+          {role === 'teacher' ? (
+            renderTeacherContent()
+          ) : (
+            <StudentPortal
+              student={activeStudentProfile}
+              userEmail={user?.email}
+              rules={rules}
+              routines={routines}
+              announcements={announcements}
+              lessons={lessons}
+              completedLessonIds={completedLessonIds}
+              assignments={assignments}
+              gradebook={gradebook}
+              attendance={attendance}
+              onToggleLessonComplete={handleToggleLessonComplete}
+              onSubmitAssignment={handleSubmitAssignment}
+              onUpdateAvatar={handleUpdateStudentAvatar}
+            />
+          )}
+        </Suspense>
       </main>
 
       {/* 10-Second Floating Undo Toast */}

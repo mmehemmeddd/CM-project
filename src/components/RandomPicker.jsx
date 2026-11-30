@@ -13,6 +13,7 @@ export default function RandomPicker({ students }) {
 
   const startPick = () => {
     if (students.length === 0) return;
+    clearInterval(intervalRef.current);
     setPicking(true);
     setSelected(null);
 
@@ -53,7 +54,8 @@ export default function RandomPicker({ students }) {
 
   useEffect(() => () => clearInterval(intervalRef.current), []);
 
-  const displayStudent = picking ? students[displayIndex] : selected;
+  const safeIndex = students.length > 0 ? displayIndex % students.length : 0;
+  const displayStudent = picking ? students[safeIndex] : selected;
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">

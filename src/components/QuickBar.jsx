@@ -18,14 +18,17 @@ function NoiseMeter() {
   const [threshold, setThreshold] = useState(70);
   const [alertTriggered, setAlertTriggered] = useState(false);
   const analyserRef = useRef(null);
+  const audioCtxRef = useRef(null);
   const streamRef = useRef(null);
   const animRef = useRef(null);
+  const alertTimeoutRef = useRef(null);
 
   const startListening = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      audioCtxRef.current = ctx;
       const src = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
@@ -50,6 +53,11 @@ function NoiseMeter() {
   const stopListening = () => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(t => t.stop());
+      streamRef.current = null;
+    }
+    if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
     }
     if (animRef.current) cancelAnimationFrame(animRef.current);
     setIsListening(false);
@@ -60,11 +68,15 @@ function NoiseMeter() {
     if (level > threshold && !alertTriggered) {
       setAlertTriggered(true);
       playAlertSound();
-      setTimeout(() => setAlertTriggered(false), 3000);
+      clearTimeout(alertTimeoutRef.current);
+      alertTimeoutRef.current = setTimeout(() => setAlertTriggered(false), 3000);
     }
   }, [level, threshold, alertTriggered]);
 
-  useEffect(() => () => stopListening(), []);
+  useEffect(() => () => {
+    stopListening();
+    clearTimeout(alertTimeoutRef.current);
+  }, []);
 
   const getBarColor = () => {
     if (level < 40) return 'bg-emerald-400';
