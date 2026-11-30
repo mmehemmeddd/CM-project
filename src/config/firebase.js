@@ -28,7 +28,7 @@ if (isFirebaseConfigured) {
 // Single Authorized Teacher Email (case-insensitive)
 // Set VITE_TEACHER_EMAIL in Netlify/env, or update in Teacher Settings.
 export const DEFAULT_TEACHER_EMAIL =
-  import.meta.env.VITE_TEACHER_EMAIL || 'sahila.mammadli@gmail.com';
+  import.meta.env.VITE_TEACHER_EMAIL || 'muhammad.mammdv@gmail.com';
 
 const TEACHER_EMAIL_KEY = 'classpulse_authorized_teacher_email';
 
