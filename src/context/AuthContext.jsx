@@ -105,12 +105,12 @@ export function AuthProvider({ children }) {
         email: cleanEmail,
         role: 'teacher',
         isTeacherAccount: true,
-        name: 'Sahila Mammadli',
-        displayName: 'Ms. Sahila Mammadli',
-        avatar: '👩‍🏫',
+        name: 'Mahammad Mammadov',
+        displayName: 'Mahammad Mammadov',
+        avatar: '👨‍🏫',
         photoURL: photoURL || '',
         provider,
-        className: 'Homeroom • 30 Students',
+        className: 'Homeroom • ClassPulse',
       };
     }
 
@@ -209,7 +209,7 @@ export function AuthProvider({ children }) {
         const session = await buildSessionUser({
           uid: `local-google-${Date.now()}`,
           email: teacherEmail,
-          displayName: 'Ms. Sahila Mammadli',
+          displayName: 'Mahammad Mammadov',
           provider: 'google-local',
         });
         setUser(session);
@@ -236,7 +236,7 @@ export function AuthProvider({ children }) {
             const session = await buildSessionUser({
               uid: 'local-teacher',
               email: cleanEmail,
-              displayName: 'Ms. Sahila Mammadli',
+              displayName: 'Mahammad Mammadov',
               provider: 'password-local',
             });
             setUser(session);

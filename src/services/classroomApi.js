@@ -271,13 +271,13 @@ export const classroomApi = {
       {
         id: 'ann-1',
         text: 'Welcome to ClassPulse! Check the Assignments tab for this week’s tasks.',
-        author: 'Ms. Sahila Mammadli',
+        author: 'Mahammad Mammadov',
         createdAt: new Date().toISOString(),
       },
     ]);
   },
 
-  async addAnnouncement(text, author = 'Ms. Sahila Mammadli') {
+  async addAnnouncement(text, author = 'Mahammad Mammadov') {
     const list = await this.getAnnouncements();
     const updated = [
       {
@@ -746,7 +746,7 @@ export const classroomApi = {
     const payload = {
       version: 5,
       exportedAt: new Date().toISOString(),
-      teacher: 'Sahila Mammadli',
+      teacher: 'Mahammad Mammadov',
       students: readLocal(KEYS.STUDENTS, defaultStudents),
       rules: readLocal(KEYS.RULES, defaultRules),
       routines: readLocal(KEYS.ROUTINES, defaultRoutines),

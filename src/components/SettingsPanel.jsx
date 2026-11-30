@@ -74,7 +74,7 @@ export default function SettingsPanel({
           </span>
         </div>
         <p className="text-xs text-slate-500">
-          Only this email is granted full Teacher Portal access (Ms. Sahila Mammadli). All other Google/Email accounts are routed strictly to the Student Portal.
+          Only this email is granted full Teacher Portal access (Mahammad Mammadov). All other Google/Email accounts are routed strictly to the Student Portal.
         </p>
         <form onSubmit={handleSaveTeacherEmail} className="flex gap-2">
           <input

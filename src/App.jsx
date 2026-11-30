@@ -345,7 +345,7 @@ export default function App() {
   }, [user?.studentId, user?.id, students]);
 
   const handleAddAnnouncement = useCallback(async (text) => {
-    const updated = await classroomApi.addAnnouncement(text, 'Ms. Sahila Mammadli');
+    const updated = await classroomApi.addAnnouncement(text, 'Mahammad Mammadov');
     setAnnouncements(updated);
   }, []);
 
@@ -403,7 +403,7 @@ export default function App() {
   }
 
   const selectedStudent = students.find(s => s.id === selectedStudentId);
-  const teacherName = isTeacherAccount ? (user?.displayName || 'Ms. Sahila Mammadli') : 'Ms. Sahila Mammadli';
+  const teacherName = isTeacherAccount ? (user?.displayName || 'Mahammad Mammadov') : 'Mahammad Mammadov';
   const activeStudentProfile = role === 'student'
     ? (students.find(s => s.id === user?.studentId) || students[0])
     : null;
