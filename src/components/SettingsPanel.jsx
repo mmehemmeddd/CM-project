@@ -1,6 +1,11 @@
 import { useRef, useState } from 'react';
-import { Settings, Download, Upload, Info, Users, X, Check, Cloud, HardDrive } from 'lucide-react';
+import { Settings, Download, Upload, Info, Users, X, Check, Cloud, HardDrive, ShieldCheck } from 'lucide-react';
 import { CLOUD_CONFIG } from '../services/classroomApi';
+import {
+  isFirebaseConfigured,
+  getAuthorizedTeacherEmail,
+  setAuthorizedTeacherEmail,
+} from '../config/firebase';
 
 export default function SettingsPanel({
   students,
@@ -12,6 +17,16 @@ export default function SettingsPanel({
   const fileRef = useRef(null);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkText, setBulkText] = useState('');
+  const [teacherEmailInput, setTeacherEmailInput] = useState(() => getAuthorizedTeacherEmail());
+  const [emailSaved, setEmailSaved] = useState(false);
+
+  const handleSaveTeacherEmail = (e) => {
+    e.preventDefault();
+    if (!teacherEmailInput.trim()) return;
+    setAuthorizedTeacherEmail(teacherEmailInput);
+    setEmailSaved(true);
+    setTimeout(() => setEmailSaved(false), 2500);
+  };
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
@@ -43,6 +58,36 @@ export default function SettingsPanel({
         <p className="text-sm text-slate-500 mt-1">
           Manage your 30-student roster, backups, and storage
         </p>
+      </div>
+
+      {/* Authorized Teacher & Auth Status */}
+      <div className="glass-card p-6 space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="font-bold text-slate-800 flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-primary-500" />
+            Teacher Role &amp; Authentication
+          </h3>
+          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+            isFirebaseConfigured ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+          }`}>
+            {isFirebaseConfigured ? 'Firebase Live Auth' : 'Local Auth Fallback'}
+          </span>
+        </div>
+        <p className="text-xs text-slate-500">
+          Only this email is granted full Teacher Portal access (Ms. Sahila Mammadli). All other Google/Email accounts are routed strictly to the Student Portal.
+        </p>
+        <form onSubmit={handleSaveTeacherEmail} className="flex gap-2">
+          <input
+            type="email"
+            required
+            value={teacherEmailInput}
+            onChange={(e) => setTeacherEmailInput(e.target.value)}
+            className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+          />
+          <button type="submit" className="btn-primary text-xs px-4">
+            {emailSaved ? 'Saved!' : 'Update Email'}
+          </button>
+        </form>
       </div>
 
       {/* Bulk Edit / Import 30 Students */}

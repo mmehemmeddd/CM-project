@@ -10,27 +10,34 @@ import {
   CheckCircle2,
   X,
   FileText,
+  Megaphone,
+  User,
 } from 'lucide-react';
 import { getLevelInfo, getStudentBadges } from '../utils/badges';
 import { computeStudentAttendancePct } from '../services/classroomApi';
 import { getPdfBlobUrl } from '../utils/pdfDb';
 import { getLetterGrade } from './Gradebook';
+import { avatarOptions } from '../data/defaults';
 
 const STUDENT_TABS = [
   { id: 'overview', label: 'My Home', icon: Home },
   { id: 'assignments', label: 'Assignments', icon: ClipboardCheck },
   { id: 'grades', label: 'My Grades', icon: BookCheck },
   { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
+  { id: 'profile', label: 'Profile', icon: User },
 ];
 
 export default function StudentPortal({
   student,
+  userEmail,
   rules,
   routines,
+  announcements = [],
   assignments,
   gradebook,
   attendance,
   onSubmitAssignment,
+  onUpdateAvatar,
 }) {
   const [tab, setTab] = useState('overview');
   const [activeAssign, setActiveAssign] = useState(null);
@@ -117,6 +124,24 @@ export default function StudentPortal({
 
       {tab === 'overview' && (
         <div className="space-y-5">
+          {/* Class Announcements */}
+          {announcements.length > 0 && (
+            <div className="glass-card p-4 bg-gradient-to-r from-primary-50/80 via-white to-amber-50/60 border-primary-100 space-y-2">
+              <div className="flex items-center gap-2 text-primary-700 font-extrabold text-sm">
+                <Megaphone className="w-4 h-4 text-primary-600" />
+                <span>Class Announcements</span>
+              </div>
+              {announcements.slice(0, 3).map(a => (
+                <div key={a.id} className="px-3.5 py-2.5 rounded-xl bg-white/90 border border-slate-100">
+                  <p className="text-sm font-semibold text-slate-800">{a.text}</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">
+                    {a.author} • {new Date(a.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Student Hero Stats */}
           <div className="glass-card p-6 bg-gradient-to-br from-emerald-50 via-white to-primary-50 border-emerald-200">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -338,6 +363,40 @@ export default function StudentPortal({
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'profile' && (
+        <div className="glass-card p-6 max-w-xl mx-auto space-y-5">
+          <div className="flex items-center gap-4">
+            <span className="text-6xl">{student.avatar}</span>
+            <div>
+              <h3 className="text-xl font-extrabold text-slate-800">{student.name}</h3>
+              <p className="text-xs text-slate-500">{userEmail || student.linkedEmail || 'Student Account'}</p>
+              <p className="text-xs font-bold text-primary-600 mt-1">
+                {student.points} XP • {level.emoji} Lv{level.level} {level.name} • {attPct}% Attendance
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs font-bold text-slate-600 mb-2">Choose Your Avatar</p>
+            <div className="flex flex-wrap gap-2">
+              {avatarOptions.map(av => (
+                <button
+                  key={av}
+                  onClick={() => onUpdateAvatar && onUpdateAvatar(student.id, av)}
+                  className={`w-11 h-11 rounded-2xl text-2xl flex items-center justify-center transition-all ${
+                    student.avatar === av
+                      ? 'bg-primary-100 ring-2 ring-primary-500 scale-110'
+                      : 'bg-slate-50 hover:bg-slate-100'
+                  }`}
+                >
+                  {av}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}

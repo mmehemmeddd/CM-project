@@ -54,9 +54,11 @@ export default function App() {
   const {
     user,
     role,
+    isTeacherAccount,
+    previewStudentMode,
     isAuthenticated,
-    loginAsDefaultTeacher,
-    loginAsStudent,
+    authLoading,
+    togglePreviewStudentMode,
     logout,
   } = useAuth();
 
@@ -70,6 +72,7 @@ export default function App() {
   const [lessons, setLessons] = useState([]);
   const [attendance, setAttendance] = useState({});
   const [assignments, setAssignments] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [selectedStudentId, setSelectedStudentId] = useState(null);
@@ -82,7 +85,7 @@ export default function App() {
   useEffect(() => {
     let mounted = true;
     async function loadAll() {
-      const [st, ru, ro, lo, bo, gb, lp, att, ass] = await Promise.all([
+      const [st, ru, ro, lo, bo, gb, lp, att, ass, ann] = await Promise.all([
         classroomApi.getStudents(),
         classroomApi.getRules(),
         classroomApi.getRoutines(),
@@ -92,6 +95,7 @@ export default function App() {
         classroomApi.getLessonPlans(),
         classroomApi.getAttendance(),
         classroomApi.getAssignments(),
+        classroomApi.getAnnouncements(),
       ]);
       if (!mounted) return;
       setStudents(st);
@@ -103,6 +107,7 @@ export default function App() {
       setLessons(lp);
       setAttendance(att);
       setAssignments(ass);
+      setAnnouncements(ann);
       setLoading(false);
     }
     loadAll();
@@ -291,6 +296,21 @@ export default function App() {
     setLessons(updated);
   }, []);
 
+  const handleAddAnnouncement = useCallback(async (text) => {
+    const updated = await classroomApi.addAnnouncement(text, 'Ms. Sahila Mammadli');
+    setAnnouncements(updated);
+  }, []);
+
+  const handleDeleteAnnouncement = useCallback(async (id) => {
+    const updated = await classroomApi.deleteAnnouncement(id);
+    setAnnouncements(updated);
+  }, []);
+
+  const handleUpdateStudentAvatar = useCallback(async (studentId, avatar) => {
+    const updated = await classroomApi.updateStudentAvatar(studentId, avatar);
+    setStudents(updated);
+  }, []);
+
   const handleExport = useCallback(() => {
     classroomApi.exportBackupJSON();
   }, []);
@@ -317,7 +337,7 @@ export default function App() {
     setShowModal(true);
   };
 
-  if (loading) {
+  if (loading || authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-center space-y-2">
@@ -335,18 +355,10 @@ export default function App() {
   }
 
   const selectedStudent = students.find(s => s.id === selectedStudentId);
-  const teacherName = role === 'teacher' ? (user?.displayName || user?.name || 'Ms. Sahila Mammadli') : 'Ms. Sahila Mammadli';
+  const teacherName = isTeacherAccount ? (user?.displayName || 'Ms. Sahila Mammadli') : 'Ms. Sahila Mammadli';
   const activeStudentProfile = role === 'student'
     ? (students.find(s => s.id === user?.studentId) || students[0])
     : null;
-
-  const toggleDemoView = () => {
-    if (role === 'teacher') {
-      if (students[0]) loginAsStudent(students[0]);
-    } else {
-      loginAsDefaultTeacher();
-    }
-  };
 
   const renderTeacherContent = () => {
     switch (activeTab) {
@@ -355,6 +367,9 @@ export default function App() {
           <Dashboard
             rules={rules}
             routines={routines}
+            announcements={announcements}
+            onAddAnnouncement={handleAddAnnouncement}
+            onDeleteAnnouncement={handleDeleteAnnouncement}
             onAddRule={addRule}
             onEditRule={editRule}
             onRemoveRule={removeRule}
@@ -493,22 +508,24 @@ export default function App() {
             </nav>
           )}
 
-          {/* View Switcher + Profile Badge + Logout */}
+          {/* View Switcher (Teacher Only) + Profile Badge + Logout */}
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
-              onClick={toggleDemoView}
-              title={role === 'teacher' ? 'Switch to Student View' : 'Switch to Teacher View'}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all ${
-                role === 'teacher'
-                  ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
-                  : 'bg-primary-50 hover:bg-primary-100 text-primary-700 border border-primary-200'
-              }`}
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">
-                {role === 'teacher' ? 'Student View' : 'Teacher View'}
-              </span>
-            </button>
+            {isTeacherAccount && (
+              <button
+                onClick={togglePreviewStudentMode}
+                title={previewStudentMode ? 'Back to Teacher Portal' : 'Preview Student View'}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all ${
+                  previewStudentMode
+                    ? 'bg-primary-50 hover:bg-primary-100 text-primary-700 border border-primary-200'
+                    : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
+                }`}
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">
+                  {previewStudentMode ? 'Teacher View' : 'Preview Student View'}
+                </span>
+              </button>
+            )}
 
             <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-primary-50/80 border border-primary-100">
               <span className="text-lg leading-none">{user?.avatar || '👩‍🏫'}</span>
@@ -540,12 +557,15 @@ export default function App() {
         ) : (
           <StudentPortal
             student={activeStudentProfile}
+            userEmail={user?.email}
             rules={rules}
             routines={routines}
+            announcements={announcements}
             assignments={assignments}
             gradebook={gradebook}
             attendance={attendance}
             onSubmitAssignment={handleSubmitAssignment}
+            onUpdateAvatar={handleUpdateStudentAvatar}
           />
         )}
       </main>

@@ -1,103 +1,313 @@
 import { createContext, useContext, useState, useEffect } from 'react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  updateProfile,
+  signOut,
+} from 'firebase/auth';
+import {
+  auth,
+  googleProvider,
+  isFirebaseConfigured,
+  isTeacherEmail,
+  getAuthorizedTeacherEmail,
+} from '../config/firebase';
+import { classroomApi } from '../services/classroomApi';
 
 const AuthContext = createContext(null);
 
-const AUTH_STORAGE_KEY = 'classpulse_auth_user_v3';
+const AUTH_STORAGE_KEY = 'classpulse_auth_session_v4';
+const LOCAL_ACCOUNTS_KEY = 'classpulse_local_accounts_v1';
 
-export const DEFAULT_TEACHER = {
-  id: 'teacher-sahila-mammadli',
-  role: 'teacher',
-  name: 'Sahila Mammadli',
-  displayName: 'Ms. Sahila Mammadli',
-  email: 'sahila.mammadli@classpulse.edu',
-  avatar: '👩‍🏫',
-  provider: 'default',
-  className: 'Homeroom • 30 Students',
-};
+function readLocalAccounts() {
+  try {
+    const raw = localStorage.getItem(LOCAL_ACCOUNTS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalAccounts(accounts) {
+  try {
+    localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts));
+  } catch {
+    // ignore
+  }
+}
+
+function mapFirebaseError(err) {
+  const code = err?.code || '';
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    return 'Invalid email or password.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'An account with this email already exists.';
+  }
+  if (code === 'auth/weak-password') {
+    return 'Password must be at least 6 characters.';
+  }
+  if (code === 'auth/invalid-email') {
+    return 'Please enter a valid email address.';
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Google sign-in was cancelled.';
+  }
+  return err?.message || 'Authentication failed. Please try again.';
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
+    if (isFirebaseConfigured) return null;
     try {
       const saved = localStorage.getItem(AUTH_STORAGE_KEY);
-      if (saved === 'LOGGED_OUT') return null;
-      return saved ? JSON.parse(saved) : DEFAULT_TEACHER;
+      return saved ? JSON.parse(saved) : null;
     } catch {
-      return DEFAULT_TEACHER;
+      return null;
     }
   });
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [authLoading, setAuthLoading] = useState(isFirebaseConfigured);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [previewStudentMode, setPreviewStudentMode] = useState(false);
 
-  useEffect(() => {
-    try {
-      if (user) {
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
-      } else {
-        localStorage.setItem(AUTH_STORAGE_KEY, 'LOGGED_OUT');
-      }
-    } catch (e) {
-      console.warn('Failed to persist auth user:', e);
+  const buildSessionUser = async ({ uid, email, displayName, photoURL, provider, rosterStudentId }) => {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const teacherCheck = isTeacherEmail(cleanEmail);
+
+    if (teacherCheck) {
+      return {
+        id: uid,
+        email: cleanEmail,
+        role: 'teacher',
+        isTeacherAccount: true,
+        name: 'Sahila Mammadli',
+        displayName: 'Ms. Sahila Mammadli',
+        avatar: '👩‍🏫',
+        photoURL: photoURL || '',
+        provider,
+        className: 'Homeroom • 30 Students',
+      };
     }
-  }, [user]);
 
-  const loginWithGoogle = async () => {
-    setIsLoggingIn(true);
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    setUser({
-      ...DEFAULT_TEACHER,
-      id: 'google-sahila-mammadli',
-      provider: 'google',
+    // Student account: match or create in 30-student roster
+    const { student } = await classroomApi.linkOrCreateStudentAccount({
+      email: cleanEmail,
+      name: displayName,
+      rosterStudentId,
     });
-    setIsLoggingIn(false);
-  };
 
-  const loginAsDefaultTeacher = () => {
-    setUser(DEFAULT_TEACHER);
-  };
-
-  const loginQuickTeacher = (name, email) => {
-    const trimmedName = name.trim() || 'Sahila Mammadli';
-    const trimmedEmail = email.trim() || 'teacher@classpulse.edu';
-    setUser({
-      id: `teacher-${Date.now()}`,
-      role: 'teacher',
-      name: trimmedName,
-      displayName: trimmedName,
-      email: trimmedEmail,
-      avatar: '🧑‍🏫',
-      provider: 'quick',
-      className: 'My Classroom',
-    });
-  };
-
-  const loginAsStudent = (student) => {
-    if (!student) return;
-    setUser({
-      id: student.id,
+    return {
+      id: uid,
+      email: cleanEmail,
       role: 'student',
+      isTeacherAccount: false,
       studentId: student.id,
       name: student.name,
       displayName: student.name,
       avatar: student.avatar || '🧑‍🎓',
-      provider: 'student-roster',
+      photoURL: photoURL || '',
+      provider,
       className: 'Student Portal',
-    });
+    };
   };
 
-  const logout = () => {
+  // Persistent Firebase session listener
+  useEffect(() => {
+    if (!isFirebaseConfigured || !auth) {
+      setAuthLoading(false);
+      return undefined;
+    }
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser) {
+        const pendingRosterId = sessionStorage.getItem('classpulse_pending_roster_id') || '';
+        sessionStorage.removeItem('classpulse_pending_roster_id');
+        const session = await buildSessionUser({
+          uid: fbUser.uid,
+          email: fbUser.email,
+          displayName: fbUser.displayName,
+          photoURL: fbUser.photoURL,
+          provider: fbUser.providerData?.[0]?.providerId || 'firebase',
+          rosterStudentId: pendingRosterId,
+        });
+        setUser(session);
+      } else {
+        setUser(null);
+        setPreviewStudentMode(false);
+      }
+      setAuthLoading(false);
+    });
+    return () => unsub();
+  }, []);
+
+  // Persist local fallback session
+  useEffect(() => {
+    if (isFirebaseConfigured) return;
+    try {
+      if (user) localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
+      else localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }, [user]);
+
+  const signInWithGoogle = async () => {
+    setIsSubmitting(true);
+    try {
+      if (isFirebaseConfigured && auth && googleProvider) {
+        await signInWithPopup(auth, googleProvider);
+      } else {
+        // Local fallback when Firebase env keys are not yet configured
+        const teacherEmail = getAuthorizedTeacherEmail();
+        const session = await buildSessionUser({
+          uid: `local-google-${Date.now()}`,
+          email: teacherEmail,
+          displayName: 'Ms. Sahila Mammadli',
+          provider: 'google-local',
+        });
+        setUser(session);
+      }
+    } catch (err) {
+      throw new Error(mapFirebaseError(err));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const signInWithEmail = async (email, password) => {
+    setIsSubmitting(true);
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      if (isFirebaseConfigured && auth) {
+        await signInWithEmailAndPassword(auth, cleanEmail, password);
+      } else {
+        if (!cleanEmail || !password) throw new Error('Please enter both email and password.');
+        const accounts = readLocalAccounts();
+        const found = accounts.find(a => a.email === cleanEmail);
+        // Allow authorized teacher email with any 6+ char password in local mode if not yet registered
+        if (!found) {
+          if (isTeacherEmail(cleanEmail) && password.length >= 6) {
+            const session = await buildSessionUser({
+              uid: 'local-teacher',
+              email: cleanEmail,
+              displayName: 'Ms. Sahila Mammadli',
+              provider: 'password-local',
+            });
+            setUser(session);
+            return;
+          }
+          throw new Error('Invalid email or password.');
+        }
+        if (found.password !== password) {
+          throw new Error('Invalid email or password.');
+        }
+        const session = await buildSessionUser({
+          uid: found.uid,
+          email: found.email,
+          displayName: found.name,
+          provider: 'password-local',
+          rosterStudentId: found.rosterStudentId,
+        });
+        setUser(session);
+      }
+    } catch (err) {
+      throw new Error(err?.code ? mapFirebaseError(err) : err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const signUpStudent = async ({ fullName, email, password, rosterStudentId }) => {
+    setIsSubmitting(true);
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!fullName.trim()) throw new Error('Full name is required.');
+      if (!cleanEmail.includes('@')) throw new Error('Please enter a valid email address.');
+      if (password.length < 6) throw new Error('Password must be at least 6 characters.');
+
+      if (isFirebaseConfigured && auth) {
+        if (rosterStudentId) {
+          sessionStorage.setItem('classpulse_pending_roster_id', rosterStudentId);
+        }
+        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        await updateProfile(cred.user, { displayName: fullName.trim() });
+      } else {
+        const accounts = readLocalAccounts();
+        if (accounts.some(a => a.email === cleanEmail)) {
+          throw new Error('An account with this email already exists.');
+        }
+        const newAcc = {
+          uid: `local-${Date.now()}`,
+          name: fullName.trim(),
+          email: cleanEmail,
+          password,
+          rosterStudentId: rosterStudentId || '',
+        };
+        writeLocalAccounts([...accounts, newAcc]);
+        const session = await buildSessionUser({
+          uid: newAcc.uid,
+          email: newAcc.email,
+          displayName: newAcc.name,
+          provider: 'password-local',
+          rosterStudentId: newAcc.rosterStudentId,
+        });
+        setUser(session);
+      }
+    } catch (err) {
+      throw new Error(err?.code ? mapFirebaseError(err) : err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const resetPassword = async (email) => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      throw new Error('Please enter your email address first.');
+    }
+    if (isFirebaseConfigured && auth) {
+      try {
+        await sendPasswordResetEmail(auth, cleanEmail);
+      } catch (err) {
+        throw new Error(mapFirebaseError(err));
+      }
+    }
+  };
+
+  const togglePreviewStudentMode = () => {
+    if (!user?.isTeacherAccount) return; // Strict RBAC guard
+    setPreviewStudentMode(prev => !prev);
+  };
+
+  const logout = async () => {
+    setPreviewStudentMode(false);
+    if (isFirebaseConfigured && auth) {
+      await signOut(auth);
+    }
     setUser(null);
   };
+
+  const effectiveRole = user?.isTeacherAccount
+    ? (previewStudentMode ? 'student' : 'teacher')
+    : 'student';
 
   return (
     <AuthContext.Provider
       value={{
         user,
-        role: user?.role || 'teacher',
+        role: effectiveRole,
+        isTeacherAccount: Boolean(user?.isTeacherAccount),
+        previewStudentMode,
         isAuthenticated: !!user,
-        isLoggingIn,
-        loginWithGoogle,
-        loginAsDefaultTeacher,
-        loginQuickTeacher,
-        loginAsStudent,
+        authLoading,
+        isSubmitting,
+        signInWithGoogle,
+        signInWithEmail,
+        signUpStudent,
+        resetPassword,
+        togglePreviewStudentMode,
         logout,
       }}
     >
@@ -108,8 +318,6 @@ export function AuthProvider({ children }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (!ctx) throw new Error('useAuth must be used within an AuthProvider');
   return ctx;
 }

@@ -28,6 +28,7 @@ const KEYS = {
   LESSONS: 'classpulse_lessons_v1',
   ATTENDANCE: 'classpulse_attendance_v1',
   ASSIGNMENTS: 'classpulse_assignments_v1',
+  ANNOUNCEMENTS: 'classpulse_announcements_v1',
   SNAPSHOT_PREFIX: 'classpulse_daily_snapshot_',
 };
 
@@ -113,6 +114,89 @@ export const classroomApi = {
     const students = readLocal(KEYS.STUDENTS, defaultStudents);
     const updated = students.filter(s => s.id !== studentId);
     writeLocal(KEYS.STUDENTS, updated);
+    return updated;
+  },
+
+  async updateStudentAvatar(studentId, avatar) {
+    const students = readLocal(KEYS.STUDENTS, defaultStudents);
+    const updated = students.map(s => (s.id === studentId ? { ...s, avatar } : s));
+    writeLocal(KEYS.STUDENTS, updated);
+    return updated;
+  },
+
+  async linkOrCreateStudentAccount({ email, name, rosterStudentId }) {
+    const students = readLocal(KEYS.STUDENTS, defaultStudents);
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanName = (name || '').trim();
+
+    // 1. Match by explicit rosterStudentId or existing linkedEmail or exact name
+    let matched = students.find(
+      s =>
+        (rosterStudentId && s.id === rosterStudentId) ||
+        (cleanEmail && s.linkedEmail?.toLowerCase() === cleanEmail) ||
+        (cleanName && s.name.toLowerCase() === cleanName.toLowerCase())
+    );
+
+    if (matched) {
+      const updated = students.map(s =>
+        s.id === matched.id
+          ? { ...s, linkedEmail: cleanEmail || s.linkedEmail }
+          : s
+      );
+      writeLocal(KEYS.STUDENTS, updated);
+      return {
+        student: { ...matched, linkedEmail: cleanEmail || matched.linkedEmail },
+        students: updated,
+      };
+    }
+
+    // 2. Otherwise create a new student profile
+    const newStudent = {
+      id: `student-${Date.now()}`,
+      name: cleanName || cleanEmail.split('@')[0] || 'Student',
+      linkedEmail: cleanEmail,
+      avatar: avatarOptions[students.length % avatarOptions.length],
+      points: 0,
+      streak: 0,
+      bestStreak: 0,
+      history: [],
+    };
+    const updated = [...students, newStudent];
+    writeLocal(KEYS.STUDENTS, updated);
+    return { student: newStudent, students: updated };
+  },
+
+  // ─── Announcements ─────────────────────────────────────────
+  async getAnnouncements() {
+    return readLocal(KEYS.ANNOUNCEMENTS, [
+      {
+        id: 'ann-1',
+        text: 'Welcome to ClassPulse! Check the Assignments tab for this week’s tasks.',
+        author: 'Ms. Sahila Mammadli',
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+  },
+
+  async addAnnouncement(text, author = 'Ms. Sahila Mammadli') {
+    const list = await this.getAnnouncements();
+    const updated = [
+      {
+        id: `ann-${Date.now()}`,
+        text: text.trim(),
+        author,
+        createdAt: new Date().toISOString(),
+      },
+      ...list,
+    ].slice(0, 20);
+    writeLocal(KEYS.ANNOUNCEMENTS, updated);
+    return updated;
+  },
+
+  async deleteAnnouncement(id) {
+    const list = await this.getAnnouncements();
+    const updated = list.filter(a => a.id !== id);
+    writeLocal(KEYS.ANNOUNCEMENTS, updated);
     return updated;
   },
 
