@@ -16,7 +16,6 @@ export const defaultRoutines = [
   { id: '4', text: 'End-of-Day Wrap-up', done: false, icon: '🌙' },
 ];
 
-// Weighted Point Categories
 export const academicRewards = [
   { label: 'Homework Complete', points: 15, icon: '📝', category: 'Academic' },
   { label: 'Quiz / Project Excellence', points: 20, icon: '🎓', category: 'Academic' },
@@ -62,32 +61,48 @@ export const defaultBoss = {
   defeatedCount: 0,
 };
 
-export const defaultStoreItems = [
-  { id: 'store-1', name: 'Choose Seat for a Day', cost: 50, icon: '💺', description: 'Pick any seat in the classroom for the whole day!' },
-  { id: 'store-2', name: 'Homework Pass', cost: 100, icon: '🎟️', description: 'Skip one regular homework assignment!' },
-  { id: 'store-3', name: 'DJ for 5 Mins', cost: 75, icon: '🎧', description: 'Pick the classroom playlist for 5 minutes!' },
-  { id: 'store-4', name: 'Teacher Helper Badge', cost: 30, icon: '🏅', description: 'Be the official classroom helper today!' },
-];
-
-export const mysteryBoxRewards = [
-  { name: 'Bonus +25 Points!', icon: '💎', bonusPoints: 25, description: 'Jackpot! You won 25 extra points!' },
-  { name: 'Pencil & Sticker Pack', icon: '🎨', bonusPoints: 0, description: 'Claim a cool sticker or pencil from the teacher!' },
-  { name: 'Line Leader Today', icon: '🚩', bonusPoints: 0, description: 'You lead the class line for the rest of the day!' },
-  { name: 'Mini Homework Pass', icon: '📜', bonusPoints: 0, description: 'Skip 2 questions on your next worksheet!' },
-  { name: 'High-Five + 15 Pts', icon: '🙌', bonusPoints: 15, description: 'Awesome luck! +15 bonus points!' },
-  { name: 'Pick Class Brain Break', icon: '🕺', bonusPoints: 0, description: 'Choose the next 2-minute brain break video!' },
-];
-
 export const defaultGradebook = {
   columns: [
-    { id: 'col-1', title: 'Unit 1 Quiz', maxScore: 100, weight: 20 },
-    { id: 'col-2', title: 'Midterm Exam', maxScore: 100, weight: 40 },
-    { id: 'col-3', title: 'Class Project', maxScore: 100, weight: 25 },
+    { id: 'col-1', title: 'Unit 1 Quiz', maxScore: 100, weight: 20, assignmentId: 'assign-1' },
+    { id: 'col-2', title: 'Midterm Exam', maxScore: 100, weight: 35 },
+    { id: 'col-3', title: 'Class Project', maxScore: 100, weight: 20, assignmentId: 'assign-2' },
   ],
   participationWeight: 15,
+  attendanceWeight: 10,
   syncParticipation: true,
+  syncAttendance: true,
   scores: {}, // { [studentId]: { [colId]: number } }
+  feedback: {}, // { [studentId]: { [colId]: string } }
 };
+
+export const defaultAttendance = {}; // { [YYYY-MM-DD]: { [studentId]: { status: 'P'|'L'|'A'|'E', note: string } } }
+
+export const defaultAssignments = [
+  {
+    id: 'assign-1',
+    title: 'Unit 1 Quiz: Fractions & Ratios',
+    category: 'Quiz',
+    instructions: 'Solve all 10 fraction comparison and simplification problems. Show your work clearly.',
+    dueDate: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10),
+    maxPoints: 100,
+    weight: 20,
+    attachment: null,
+    submissions: {}, // { [studentId]: { text, link, fileName, submittedAt, status: 'Submitted'|'Late', score, feedback, gradedAt } }
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 'assign-2',
+    title: 'Creative Storytelling Project',
+    category: 'Project',
+    instructions: 'Write a 3-paragraph creative story with a clear topic sentence and vivid supporting details.',
+    dueDate: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10),
+    maxPoints: 100,
+    weight: 20,
+    attachment: null,
+    submissions: {},
+    createdAt: new Date().toISOString(),
+  },
+];
 
 export const defaultLessonPlans = [
   {
@@ -98,7 +113,7 @@ export const defaultLessonPlans = [
     objectives: 'Students will compare, simplify, and apply fractions in everyday word problems.',
     warmUp: '5-minute mental math fraction flashcard challenge (+5 pts for quick answers).',
     mainActivity: 'Group station rotation using visual fraction bars and peer problem-solving.',
-    homework: 'Complete Worksheet B (Problems 1–10) in notebook.',
+    homework: 'Complete Unit 1 Quiz in the Assignments tab.',
     linkedRules: ['Raise your hand to speak', 'Stay focused'],
     attachments: [],
   },
@@ -110,7 +125,7 @@ export const defaultLessonPlans = [
     objectives: 'Identify topic sentences, supporting details, and write a vivid 3-paragraph story.',
     warmUp: 'Random Picker storytelling prompt: 2-sentence opening hook.',
     mainActivity: 'Paired peer review workshop with constructive feedback rubric.',
-    homework: 'Polish final draft and bring for tomorrow’s gallery walk.',
+    homework: 'Submit draft in Creative Storytelling Project.',
     linkedRules: ['Respect everyone', 'Keep the classroom tidy'],
     attachments: [],
   },

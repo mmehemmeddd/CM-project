@@ -3,10 +3,11 @@ import confetti from 'canvas-confetti';
 import {
   Home,
   Users,
+  CalendarCheck,
+  ClipboardCheck,
   BookCheck,
   BookOpen,
   Swords,
-  ShoppingBag,
   Wrench,
   Trophy,
   BarChart3,
@@ -14,6 +15,7 @@ import {
   Zap,
   LogOut,
   Undo2,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { classroomApi } from './services/classroomApi';
 import { playRewardSound } from './utils/sounds';
@@ -21,24 +23,27 @@ import { useAuth } from './context/AuthContext';
 import LoginScreen from './components/LoginScreen';
 import Dashboard from './components/Dashboard';
 import StudentGrid from './components/StudentGrid';
+import AttendanceTracker from './components/AttendanceTracker';
+import AssignmentsHub from './components/AssignmentsHub';
 import Gradebook from './components/Gradebook';
 import LessonPlans from './components/LessonPlans';
 import BossBattle from './components/BossBattle';
-import RewardStore from './components/RewardStore';
 import QuickBar from './components/QuickBar';
 import RandomPicker from './components/RandomPicker';
 import Leaderboard from './components/Leaderboard';
 import AnalyticsReports from './components/AnalyticsReports';
 import SettingsPanel from './components/SettingsPanel';
 import StudentModal from './components/StudentModal';
+import StudentPortal from './components/StudentPortal';
 
-const NAV_ITEMS = [
+const TEACHER_NAV = [
   { id: 'home', label: 'Home', icon: Home },
-  { id: 'students', label: 'Students', icon: Users },
+  { id: 'students', label: 'Points', icon: Users },
+  { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
+  { id: 'assignments', label: 'Assignments', icon: ClipboardCheck },
   { id: 'gradebook', label: 'Gradebook', icon: BookCheck },
   { id: 'lessons', label: 'Lessons', icon: BookOpen },
   { id: 'boss', label: 'Boss', icon: Swords },
-  { id: 'store', label: 'Store', icon: ShoppingBag },
   { id: 'tools', label: 'Tools', icon: Wrench },
   { id: 'leaderboard', label: 'Podium', icon: Trophy },
   { id: 'reports', label: 'Reports', icon: BarChart3 },
@@ -46,38 +51,47 @@ const NAV_ITEMS = [
 ];
 
 export default function App() {
-  const { user, isAuthenticated, logout } = useAuth();
+  const {
+    user,
+    role,
+    isAuthenticated,
+    loginAsDefaultTeacher,
+    loginAsStudent,
+    logout,
+  } = useAuth();
+
   const [activeTab, setActiveTab] = useState('home');
   const [students, setStudents] = useState([]);
   const [rules, setRules] = useState([]);
   const [routines, setRoutines] = useState([]);
   const [logs, setLogs] = useState([]);
   const [boss, setBoss] = useState(null);
-  const [storeItems, setStoreItems] = useState([]);
   const [gradebook, setGradebook] = useState(null);
   const [lessons, setLessons] = useState([]);
+  const [attendance, setAttendance] = useState({});
+  const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [lastNegativeId, setLastNegativeId] = useState(null);
 
-  // 10-second Undo Toast state
-  const [undoToast, setUndoToast] = useState(null); // { message, prevSnapshot, secondsLeft }
+  const [undoToast, setUndoToast] = useState(null);
   const undoTimerRef = useRef(null);
 
   useEffect(() => {
     let mounted = true;
     async function loadAll() {
-      const [st, ru, ro, lo, bo, sto, gb, lp] = await Promise.all([
+      const [st, ru, ro, lo, bo, gb, lp, att, ass] = await Promise.all([
         classroomApi.getStudents(),
         classroomApi.getRules(),
         classroomApi.getRoutines(),
         classroomApi.getActivityLogs(),
         classroomApi.getBoss(),
-        classroomApi.getStoreItems(),
         classroomApi.getGradebook(),
         classroomApi.getLessonPlans(),
+        classroomApi.getAttendance(),
+        classroomApi.getAssignments(),
       ]);
       if (!mounted) return;
       setStudents(st);
@@ -85,9 +99,10 @@ export default function App() {
       setRoutines(ro);
       setLogs(lo);
       setBoss(bo);
-      setStoreItems(sto);
       setGradebook(gb);
       setLessons(lp);
+      setAttendance(att);
+      setAssignments(ass);
       setLoading(false);
     }
     loadAll();
@@ -157,12 +172,6 @@ export default function App() {
     const res = await classroomApi.batchUpdateStudentPoints(studentIds, points, reason);
     applyPointResult(res, `${studentIds.length} students`, points);
   }, [applyPointResult]);
-
-  const spendStudentPoints = useCallback(async (studentId, cost, reason) => {
-    const res = await classroomApi.redeemReward(studentId, cost, reason);
-    setStudents(res.students);
-    setLogs(res.logs);
-  }, []);
 
   const addStudent = useCallback(async (name, avatar) => {
     const updated = await classroomApi.addStudent(name, avatar);
@@ -240,27 +249,32 @@ export default function App() {
     setBoss(updated);
   }, [boss]);
 
-  const addStoreItem = useCallback(async (item) => {
-    const updated = await classroomApi.saveStoreItems([
-      ...storeItems,
-      { id: `store-${Date.now()}`, ...item },
-    ]);
-    setStoreItems(updated);
-  }, [storeItems]);
+  const handleSaveAttendanceDay = useCallback(async (date, dayRecords) => {
+    const updated = await classroomApi.saveAttendanceDay(date, dayRecords);
+    setAttendance(updated);
+  }, []);
 
-  const editStoreItem = useCallback(async (id, patch) => {
-    const updated = await classroomApi.saveStoreItems(
-      storeItems.map(item => (item.id === id ? { ...item, ...patch } : item))
-    );
-    setStoreItems(updated);
-  }, [storeItems]);
+  const handleSaveAssignment = useCallback(async (assignment) => {
+    const res = await classroomApi.saveAssignment(assignment);
+    setAssignments(res.assignments);
+    setGradebook(res.gradebook);
+  }, []);
 
-  const removeStoreItem = useCallback(async (id) => {
-    const updated = await classroomApi.saveStoreItems(
-      storeItems.filter(item => item.id !== id)
-    );
-    setStoreItems(updated);
-  }, [storeItems]);
+  const handleDeleteAssignment = useCallback(async (assignmentId) => {
+    const updated = await classroomApi.deleteAssignment(assignmentId);
+    setAssignments(updated);
+  }, []);
+
+  const handleSubmitAssignment = useCallback(async (assignmentId, studentId, payload) => {
+    const updated = await classroomApi.submitStudentAssignment(assignmentId, studentId, payload);
+    setAssignments(updated);
+  }, []);
+
+  const handleGradeAndSync = useCallback(async (assignmentId, studentId, score, feedback) => {
+    const res = await classroomApi.gradeAndSyncSubmission(assignmentId, studentId, score, feedback);
+    setAssignments(res.assignments);
+    setGradebook(res.gradebook);
+  }, []);
 
   const handleSaveGradebook = useCallback(async (nextGb) => {
     const saved = await classroomApi.saveGradebook(nextGb);
@@ -289,9 +303,10 @@ export default function App() {
       setRoutines(data.routines);
       setLogs(data.logs || []);
       if (data.boss) setBoss(data.boss);
-      if (data.storeItems) setStoreItems(data.storeItems);
       if (data.gradebook) setGradebook(data.gradebook);
       if (data.lessons) setLessons(data.lessons);
+      if (data.attendance) setAttendance(data.attendance);
+      if (data.assignments) setAssignments(data.assignments);
     } catch (err) {
       alert(err.message);
     }
@@ -302,11 +317,7 @@ export default function App() {
     setShowModal(true);
   };
 
-  if (!isAuthenticated) {
-    return <LoginScreen />;
-  }
-
-  if (loading || !boss || !gradebook) {
+  if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-center space-y-2">
@@ -319,10 +330,25 @@ export default function App() {
     );
   }
 
-  const selectedStudent = students.find(s => s.id === selectedStudentId);
-  const teacherName = user?.displayName || user?.name || 'Ms. Sahila Mammadli';
+  if (!isAuthenticated) {
+    return <LoginScreen students={students} />;
+  }
 
-  const renderContent = () => {
+  const selectedStudent = students.find(s => s.id === selectedStudentId);
+  const teacherName = role === 'teacher' ? (user?.displayName || user?.name || 'Ms. Sahila Mammadli') : 'Ms. Sahila Mammadli';
+  const activeStudentProfile = role === 'student'
+    ? (students.find(s => s.id === user?.studentId) || students[0])
+    : null;
+
+  const toggleDemoView = () => {
+    if (role === 'teacher') {
+      if (students[0]) loginAsStudent(students[0]);
+    } else {
+      loginAsDefaultTeacher();
+    }
+  };
+
+  const renderTeacherContent = () => {
     switch (activeTab) {
       case 'home':
         return (
@@ -347,11 +373,31 @@ export default function App() {
             onBatchAward={batchAwardPoints}
           />
         );
+      case 'attendance':
+        return (
+          <AttendanceTracker
+            students={students}
+            attendance={attendance}
+            onSaveDay={handleSaveAttendanceDay}
+            teacherName={teacherName}
+          />
+        );
+      case 'assignments':
+        return (
+          <AssignmentsHub
+            students={students}
+            assignments={assignments}
+            onSaveAssignment={handleSaveAssignment}
+            onDeleteAssignment={handleDeleteAssignment}
+            onGradeAndSync={handleGradeAndSync}
+          />
+        );
       case 'gradebook':
         return (
           <Gradebook
             students={students}
             gradebook={gradebook}
+            attendance={attendance}
             onSaveGradebook={handleSaveGradebook}
             teacherName={teacherName}
           />
@@ -372,17 +418,6 @@ export default function App() {
             boss={boss}
             onResetBoss={handleResetBoss}
             onNextBoss={handleNextBoss}
-          />
-        );
-      case 'store':
-        return (
-          <RewardStore
-            students={students}
-            storeItems={storeItems}
-            onSpendPoints={spendStudentPoints}
-            onAddStoreItem={addStoreItem}
-            onEditStoreItem={editStoreItem}
-            onRemoveStoreItem={removeStoreItem}
           />
         );
       case 'tools':
@@ -432,37 +467,61 @@ export default function App() {
               <h1 className="text-lg font-bold bg-gradient-to-r from-primary-600 to-purple-600 bg-clip-text text-transparent leading-tight">
                 ClassPulse
               </h1>
-              <p className="text-[10px] text-slate-400 hidden sm:block">{user?.className || 'Classroom Management'}</p>
+              <p className="text-[10px] text-slate-400 hidden sm:block">
+                {role === 'teacher' ? 'Teacher Portal' : 'Student Portal'}
+              </p>
             </div>
           </div>
 
-          {/* Desktop nav */}
-          <nav className="hidden xl:flex items-center gap-0.5">
-            {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                onClick={() => setActiveTab(id)}
-                className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-all duration-200 ${
-                  activeTab === id
-                    ? 'bg-primary-100 text-primary-700 shadow-sm'
-                    : 'text-slate-500 hover:text-primary-600 hover:bg-primary-50'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {label}
-              </button>
-            ))}
-          </nav>
+          {/* Desktop Teacher Nav */}
+          {role === 'teacher' && (
+            <nav className="hidden xl:flex items-center gap-0.5">
+              {TEACHER_NAV.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => setActiveTab(id)}
+                  className={`flex items-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-semibold transition-all duration-200 ${
+                    activeTab === id
+                      ? 'bg-primary-100 text-primary-700 shadow-sm'
+                      : 'text-slate-500 hover:text-primary-600 hover:bg-primary-50'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {label}
+                </button>
+              ))}
+            </nav>
+          )}
 
-          {/* Teacher Profile Badge & Logout / Switch Profile */}
-          <div className="flex items-center gap-2">
+          {/* View Switcher + Profile Badge + Logout */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              onClick={toggleDemoView}
+              title={role === 'teacher' ? 'Switch to Student View' : 'Switch to Teacher View'}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all ${
+                role === 'teacher'
+                  ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
+                  : 'bg-primary-50 hover:bg-primary-100 text-primary-700 border border-primary-200'
+              }`}
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">
+                {role === 'teacher' ? 'Student View' : 'Teacher View'}
+              </span>
+            </button>
+
             <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-primary-50/80 border border-primary-100">
               <span className="text-lg leading-none">{user?.avatar || '👩‍🏫'}</span>
               <div className="text-left">
-                <p className="text-xs font-bold text-slate-800 leading-none">{teacherName}</p>
-                <p className="text-[10px] text-primary-500 font-medium mt-0.5 hidden sm:block">Teacher Mode</p>
+                <p className="text-xs font-bold text-slate-800 leading-none">
+                  {user?.displayName || user?.name}
+                </p>
+                <p className="text-[10px] text-primary-500 font-medium mt-0.5 hidden sm:block">
+                  {role === 'teacher' ? 'Teacher Mode' : 'Student Mode'}
+                </p>
               </div>
             </div>
+
             <button
               onClick={logout}
               title="Logout / Switch Profile"
@@ -474,13 +533,25 @@ export default function App() {
         </div>
       </header>
 
-      {/* Content */}
+      {/* Main Content */}
       <main className="max-w-7xl mx-auto px-3 py-4 md:px-6 md:py-6">
-        {renderContent()}
+        {role === 'teacher' ? (
+          renderTeacherContent()
+        ) : (
+          <StudentPortal
+            student={activeStudentProfile}
+            rules={rules}
+            routines={routines}
+            assignments={assignments}
+            gradebook={gradebook}
+            attendance={attendance}
+            onSubmitAssignment={handleSubmitAssignment}
+          />
+        )}
       </main>
 
       {/* 10-Second Floating Undo Toast */}
-      {undoToast && (
+      {role === 'teacher' && undoToast && (
         <div className="fixed bottom-20 xl:bottom-6 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 text-white shadow-2xl border border-slate-700 animate-slide-up">
           <span className="text-xs sm:text-sm font-semibold">{undoToast.message}</span>
           <button
@@ -493,24 +564,26 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile & Tablet bottom nav */}
-      <nav className="xl:hidden fixed bottom-0 left-0 right-0 z-50 glass-card rounded-none border-x-0 border-b-0 pb-safe">
-        <div className="flex items-center justify-start sm:justify-around px-1 py-1 overflow-x-auto gap-1">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              onClick={() => setActiveTab(id)}
-              className={`nav-item px-2 py-1.5 min-w-[54px] flex-shrink-0 ${activeTab === id ? 'active' : ''}`}
-            >
-              <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
-              <span className="text-[9px] sm:text-[10px] font-medium">{label}</span>
-            </button>
-          ))}
-        </div>
-      </nav>
+      {/* Mobile & Tablet Teacher Bottom Nav */}
+      {role === 'teacher' && (
+        <nav className="xl:hidden fixed bottom-0 left-0 right-0 z-50 glass-card rounded-none border-x-0 border-b-0 pb-safe">
+          <div className="flex items-center justify-start sm:justify-around px-1 py-1 overflow-x-auto gap-1">
+            {TEACHER_NAV.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                onClick={() => setActiveTab(id)}
+                className={`nav-item px-2 py-1.5 min-w-[54px] flex-shrink-0 ${activeTab === id ? 'active' : ''}`}
+              >
+                <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
+                <span className="text-[9px] sm:text-[10px] font-medium">{label}</span>
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
 
-      {/* Student Modal */}
-      {showModal && selectedStudent && (
+      {/* Student Points Modal */}
+      {role === 'teacher' && showModal && selectedStudent && (
         <StudentModal
           student={selectedStudent}
           onClose={() => setShowModal(false)}

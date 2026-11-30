@@ -3,18 +3,13 @@ import {
   defaultRules,
   defaultRoutines,
   defaultBoss,
-  defaultStoreItems,
   defaultGradebook,
   defaultLessonPlans,
+  defaultAttendance,
+  defaultAssignments,
   avatarOptions,
 } from '../data/defaults';
 
-/**
- * Cloud-ready environment hooks.
- * When VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY are set,
- * these hooks allow seamless migration from localStorage to a live cloud DB
- * without changing any UI components.
- */
 export const CLOUD_CONFIG = {
   supabaseUrl: import.meta.env.VITE_SUPABASE_URL || '',
   supabaseAnonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
@@ -29,9 +24,10 @@ const KEYS = {
   ROUTINES: 'classpulse_routines_v2',
   LOGS: 'classpulse_logs_v2',
   BOSS: 'classpulse_boss_v2',
-  STORE: 'classpulse_store_v2',
-  GRADEBOOK: 'classpulse_gradebook_v1',
+  GRADEBOOK: 'classpulse_gradebook_v2',
   LESSONS: 'classpulse_lessons_v1',
+  ATTENDANCE: 'classpulse_attendance_v1',
+  ASSIGNMENTS: 'classpulse_assignments_v1',
   SNAPSHOT_PREFIX: 'classpulse_daily_snapshot_',
 };
 
@@ -65,14 +61,30 @@ function saveDailySnapshot() {
       routines: readLocal(KEYS.ROUTINES, defaultRoutines),
       logs: readLocal(KEYS.LOGS, []),
       boss: readLocal(KEYS.BOSS, defaultBoss),
-      storeItems: readLocal(KEYS.STORE, defaultStoreItems),
       gradebook: readLocal(KEYS.GRADEBOOK, defaultGradebook),
       lessons: readLocal(KEYS.LESSONS, defaultLessonPlans),
+      attendance: readLocal(KEYS.ATTENDANCE, defaultAttendance),
+      assignments: readLocal(KEYS.ASSIGNMENTS, defaultAssignments),
     };
     localStorage.setItem(snapKey, JSON.stringify(snapshot));
   } catch {
     // Ignore quota errors on snapshots
   }
+}
+
+export function computeStudentAttendancePct(attendance, studentId) {
+  const dates = Object.keys(attendance || {});
+  if (dates.length === 0) return 100;
+  let total = 0;
+  let earned = 0;
+  dates.forEach(date => {
+    const rec = attendance[date]?.[studentId];
+    if (!rec) return;
+    total += 1;
+    if (rec.status === 'P' || rec.status === 'E') earned += 1;
+    else if (rec.status === 'L') earned += 0.75;
+  });
+  return total > 0 ? Math.round((earned / total) * 100) : 100;
 }
 
 export const classroomApi = {
@@ -105,11 +117,7 @@ export const classroomApi = {
   },
 
   async bulkImportStudents(namesList) {
-    const cleaned = namesList
-      .map(n => n.trim())
-      .filter(Boolean)
-      .slice(0, 60);
-
+    const cleaned = namesList.map(n => n.trim()).filter(Boolean).slice(0, 60);
     const updated = cleaned.map((name, idx) => ({
       id: `student-${Date.now()}-${idx}`,
       name,
@@ -132,7 +140,6 @@ export const classroomApi = {
     const logs = readLocal(KEYS.LOGS, []);
     const boss = readLocal(KEYS.BOSS, defaultBoss);
 
-    // Save undo snapshot before mutating
     const prevSnapshot = { students, logs, boss };
     const idSet = new Set(studentIds);
     const fullReason = note.trim() ? `${reason} — "${note.trim()}"` : reason;
@@ -165,7 +172,6 @@ export const classroomApi = {
     const updatedLogs = [...newLogs, ...logs].slice(0, 400);
     writeLocal(KEYS.LOGS, updatedLogs);
 
-    // Boss HP reaction (total points impact)
     const totalDelta = points * newLogs.length;
     let updatedBoss = boss;
     let justDefeated = false;
@@ -180,13 +186,7 @@ export const classroomApi = {
       writeLocal(KEYS.BOSS, updatedBoss);
     }
 
-    return {
-      students: updatedStudents,
-      logs: updatedLogs,
-      boss: updatedBoss,
-      justDefeated,
-      prevSnapshot,
-    };
+    return { students: updatedStudents, logs: updatedLogs, boss: updatedBoss, justDefeated, prevSnapshot };
   },
 
   async restoreUndoSnapshot(prevSnapshot) {
@@ -252,7 +252,7 @@ export const classroomApi = {
     return updated;
   },
 
-  // ─── Boss & Store ──────────────────────────────────────────
+  // ─── Boss ──────────────────────────────────────────────────
   async getBoss() {
     return readLocal(KEYS.BOSS, defaultBoss);
   },
@@ -262,44 +262,147 @@ export const classroomApi = {
     return boss;
   },
 
-  async getStoreItems() {
-    return readLocal(KEYS.STORE, defaultStoreItems);
+  // ─── Attendance ────────────────────────────────────────────
+  async getAttendance() {
+    return readLocal(KEYS.ATTENDANCE, defaultAttendance);
   },
 
-  async saveStoreItems(items) {
-    writeLocal(KEYS.STORE, items);
-    return items;
+  async saveAttendanceDay(date, dayRecords) {
+    const all = readLocal(KEYS.ATTENDANCE, defaultAttendance);
+    const updated = { ...all, [date]: dayRecords };
+    writeLocal(KEYS.ATTENDANCE, updated);
+    return updated;
   },
 
-  async redeemReward(studentId, cost, reason) {
-    const students = readLocal(KEYS.STUDENTS, defaultStudents);
-    const target = students.find(s => s.id === studentId);
-    if (!target) return { students, logs: readLocal(KEYS.LOGS, []) };
+  // ─── Assignments & Gradebook Sync ──────────────────────────
+  async getAssignments() {
+    return readLocal(KEYS.ASSIGNMENTS, defaultAssignments);
+  },
 
-    const updatedStudents = students.map(s =>
-      s.id === studentId
-        ? {
-            ...s,
-            points: Math.max(0, s.points - cost),
-            history: [...(s.history || []), { points: -cost, reason, time: new Date().toISOString() }],
-          }
-        : s
-    );
-    writeLocal(KEYS.STUDENTS, updatedStudents);
+  async saveAssignment(assignment) {
+    const all = readLocal(KEYS.ASSIGNMENTS, defaultAssignments);
+    const exists = all.some(a => a.id === assignment.id);
+    const updated = exists
+      ? all.map(a => (a.id === assignment.id ? assignment : a))
+      : [assignment, ...all];
+    writeLocal(KEYS.ASSIGNMENTS, updated);
 
-    const logs = readLocal(KEYS.LOGS, []);
-    const newLog = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      studentId,
-      studentName: target.name,
-      reason,
-      points: -cost,
-      timestamp: new Date().toISOString(),
+    // Ensure matching Gradebook column exists
+    const gb = readLocal(KEYS.GRADEBOOK, defaultGradebook);
+    const colExists = gb.columns.some(c => c.assignmentId === assignment.id || c.id === assignment.id);
+    let updatedGb = gb;
+    if (!colExists) {
+      updatedGb = {
+        ...gb,
+        columns: [
+          ...gb.columns,
+          {
+            id: `col-${assignment.id}`,
+            assignmentId: assignment.id,
+            title: assignment.title,
+            maxScore: Number(assignment.maxPoints) || 100,
+            weight: Number(assignment.weight) || 15,
+          },
+        ],
+      };
+      writeLocal(KEYS.GRADEBOOK, updatedGb);
+    }
+
+    return { assignments: updated, gradebook: updatedGb };
+  },
+
+  async deleteAssignment(assignmentId) {
+    const all = readLocal(KEYS.ASSIGNMENTS, defaultAssignments);
+    const updated = all.filter(a => a.id !== assignmentId);
+    writeLocal(KEYS.ASSIGNMENTS, updated);
+    return updated;
+  },
+
+  async submitStudentAssignment(assignmentId, studentId, payload) {
+    const all = readLocal(KEYS.ASSIGNMENTS, defaultAssignments);
+    const today = new Date().toISOString().slice(0, 10);
+    const updated = all.map(a => {
+      if (a.id !== assignmentId) return a;
+      const isLate = a.dueDate && today > a.dueDate;
+      const existing = a.submissions?.[studentId] || {};
+      return {
+        ...a,
+        submissions: {
+          ...(a.submissions || {}),
+          [studentId]: {
+            ...existing,
+            text: payload.text || '',
+            link: payload.link || '',
+            fileName: payload.fileName || '',
+            submittedAt: new Date().toISOString(),
+            status: isLate ? 'Late' : 'Submitted',
+          },
+        },
+      };
+    });
+    writeLocal(KEYS.ASSIGNMENTS, updated);
+    return updated;
+  },
+
+  async gradeAndSyncSubmission(assignmentId, studentId, score, feedback) {
+    const all = readLocal(KEYS.ASSIGNMENTS, defaultAssignments);
+    const targetAssign = all.find(a => a.id === assignmentId);
+    const updatedAssignments = all.map(a => {
+      if (a.id !== assignmentId) return a;
+      const existing = a.submissions?.[studentId] || {};
+      return {
+        ...a,
+        submissions: {
+          ...(a.submissions || {}),
+          [studentId]: {
+            ...existing,
+            status: existing.status || 'Submitted',
+            score: Number(score),
+            feedback: feedback || '',
+            gradedAt: new Date().toISOString(),
+          },
+        },
+      };
+    });
+    writeLocal(KEYS.ASSIGNMENTS, updatedAssignments);
+
+    // Sync score & feedback to Gradebook
+    const gb = readLocal(KEYS.GRADEBOOK, defaultGradebook);
+    let col = gb.columns.find(c => c.assignmentId === assignmentId || c.id === assignmentId);
+    let columns = gb.columns;
+    if (!col && targetAssign) {
+      col = {
+        id: `col-${assignmentId}`,
+        assignmentId,
+        title: targetAssign.title,
+        maxScore: Number(targetAssign.maxPoints) || 100,
+        weight: Number(targetAssign.weight) || 15,
+      };
+      columns = [...columns, col];
+    }
+
+    const colId = col ? col.id : `col-${assignmentId}`;
+    const updatedGb = {
+      ...gb,
+      columns,
+      scores: {
+        ...(gb.scores || {}),
+        [studentId]: {
+          ...((gb.scores || {})[studentId] || {}),
+          [colId]: Number(score),
+        },
+      },
+      feedback: {
+        ...(gb.feedback || {}),
+        [studentId]: {
+          ...((gb.feedback || {})[studentId] || {}),
+          [colId]: feedback || '',
+        },
+      },
     };
-    const updatedLogs = [newLog, ...logs].slice(0, 400);
-    writeLocal(KEYS.LOGS, updatedLogs);
+    writeLocal(KEYS.GRADEBOOK, updatedGb);
 
-    return { students: updatedStudents, logs: updatedLogs };
+    return { assignments: updatedAssignments, gradebook: updatedGb };
   },
 
   // ─── Gradebook ─────────────────────────────────────────────
@@ -371,7 +474,7 @@ export const classroomApi = {
 
   exportBackupJSON() {
     const payload = {
-      version: 4,
+      version: 5,
       exportedAt: new Date().toISOString(),
       teacher: 'Sahila Mammadli',
       students: readLocal(KEYS.STUDENTS, defaultStudents),
@@ -379,9 +482,10 @@ export const classroomApi = {
       routines: readLocal(KEYS.ROUTINES, defaultRoutines),
       logs: readLocal(KEYS.LOGS, []),
       boss: readLocal(KEYS.BOSS, defaultBoss),
-      storeItems: readLocal(KEYS.STORE, defaultStoreItems),
       gradebook: readLocal(KEYS.GRADEBOOK, defaultGradebook),
       lessons: readLocal(KEYS.LESSONS, defaultLessonPlans),
+      attendance: readLocal(KEYS.ATTENDANCE, defaultAttendance),
+      assignments: readLocal(KEYS.ASSIGNMENTS, defaultAssignments),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -407,9 +511,10 @@ export const classroomApi = {
           writeLocal(KEYS.ROUTINES, data.routines);
           writeLocal(KEYS.LOGS, data.logs || []);
           if (data.boss) writeLocal(KEYS.BOSS, data.boss);
-          if (data.storeItems) writeLocal(KEYS.STORE, data.storeItems);
           if (data.gradebook) writeLocal(KEYS.GRADEBOOK, data.gradebook);
           if (data.lessons) writeLocal(KEYS.LESSONS, data.lessons);
+          if (data.attendance) writeLocal(KEYS.ATTENDANCE, data.attendance);
+          if (data.assignments) writeLocal(KEYS.ASSIGNMENTS, data.assignments);
           resolve(data);
         } catch {
           reject(new Error('Could not parse JSON backup file.'));

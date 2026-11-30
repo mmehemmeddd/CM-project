@@ -8,11 +8,13 @@ import {
   X,
   Check,
   Sparkles,
+  ArrowUpDown,
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { computeStudentAttendancePct } from '../services/classroomApi';
 
-function getLetterGrade(pct) {
+export function getLetterGrade(pct) {
   if (pct >= 90) return 'A';
   if (pct >= 80) return 'B';
   if (pct >= 70) return 'C';
@@ -26,19 +28,31 @@ function getScoreColor(pct) {
   return 'bg-coral-50 text-coral-700 border-coral-200';
 }
 
-export default function Gradebook({ students, gradebook, onSaveGradebook, teacherName }) {
+export default function Gradebook({
+  students,
+  gradebook,
+  attendance,
+  onSaveGradebook,
+  teacherName,
+}) {
   const [showAddCol, setShowAddCol] = useState(false);
   const [colTitle, setColTitle] = useState('');
   const [colMax, setColMax] = useState(100);
   const [colWeight, setColWeight] = useState(20);
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState('name'); // name | highest | lowest
 
-  const { columns, participationWeight, syncParticipation, scores } = gradebook;
+  const {
+    columns = [],
+    participationWeight = 15,
+    attendanceWeight = 10,
+    syncParticipation = true,
+    syncAttendance = true,
+    scores = {},
+  } = gradebook;
 
-  const getParticipationScore = (student) => {
-    // 60 baseline + up to 40 from ClassPulse behavior points
-    return Math.min(100, Math.round(60 + Math.min(100, student.points) * 0.4));
-  };
+  const getParticipationScore = (student) =>
+    Math.min(100, Math.round(60 + Math.min(100, student.points) * 0.4));
 
   const computeStudentSummary = (student) => {
     const studentScores = scores[student.id] || {};
@@ -60,9 +74,16 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
       totalWeight += participationWeight;
     }
 
+    const attScore = computeStudentAttendancePct(attendance, student.id);
+    if (syncAttendance) {
+      weightedSum += attScore * attendanceWeight;
+      totalWeight += attendanceWeight;
+    }
+
     const finalAvg = totalWeight > 0 ? Math.round(weightedSum / totalWeight) : 0;
     return {
       partScore,
+      attScore,
       finalAvg,
       letter: totalWeight > 0 ? getLetterGrade(finalAvg) : '—',
       hasData: totalWeight > 0,
@@ -98,28 +119,31 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
   };
 
   const handleRemoveColumn = (colId) => {
-    if (!window.confirm('Delete this assignment/exam column?')) return;
+    if (!window.confirm('Delete this gradebook column?')) return;
     onSaveGradebook({
       ...gradebook,
       columns: columns.filter(c => c.id !== colId),
     });
   };
 
-  const toggleSyncParticipation = () => {
-    onSaveGradebook({ ...gradebook, syncParticipation: !syncParticipation });
-  };
+  const displayedStudents = useMemo(() => {
+    const filtered = students.filter(s =>
+      s.name.toLowerCase().includes(search.toLowerCase())
+    );
+    if (sortBy === 'highest') {
+      return [...filtered].sort((a, b) => computeStudentSummary(b).finalAvg - computeStudentSummary(a).finalAvg);
+    }
+    if (sortBy === 'lowest') {
+      return [...filtered].sort((a, b) => computeStudentSummary(a).finalAvg - computeStudentSummary(b).finalAvg);
+    }
+    return filtered;
+  }, [students, search, sortBy, scores, columns, syncParticipation, syncAttendance, attendance]);
 
-  const filteredStudents = useMemo(
-    () => students.filter(s => s.name.toLowerCase().includes(search.toLowerCase())),
-    [students, search]
-  );
-
-  // Export Full Class Gradebook PDF
   const exportClassPDF = () => {
     const doc = new jsPDF({ orientation: 'landscape' });
     doc.setFontSize(18);
     doc.setTextColor(79, 70, 229);
-    doc.text('ClassPulse — Official Class Gradebook', 14, 16);
+    doc.text('ClassPulse — Blackboard Gradebook', 14, 16);
     doc.setFontSize(10);
     doc.setTextColor(100);
     doc.text(`Teacher: ${teacherName}  |  Generated: ${new Date().toLocaleDateString('en-US')}  |  Students: ${students.length}`, 14, 23);
@@ -128,8 +152,8 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
       [
         'Student',
         ...columns.map(c => `${c.title} (${c.weight}%)`),
-        ...(syncParticipation ? [`Participation (${participationWeight}%)`] : []),
-        'Behavior Pts',
+        ...(syncAttendance ? [`Attendance (${attendanceWeight}%)`] : []),
+        ...(syncParticipation ? [`Behavior XP (${participationWeight}%)`] : []),
         'Final %',
         'Grade',
       ],
@@ -141,8 +165,8 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
       return [
         s.name,
         ...columns.map(c => (sScores[c.id] !== undefined && sScores[c.id] !== '' ? `${sScores[c.id]}/${c.maxScore}` : '—')),
-        ...(syncParticipation ? [`${summary.partScore}%`] : []),
-        `${s.points} pts`,
+        ...(syncAttendance ? [`${summary.attScore}%`] : []),
+        ...(syncParticipation ? [`${s.points} pts (${summary.partScore}%)`] : []),
         summary.hasData ? `${summary.finalAvg}%` : '—',
         summary.letter,
       ];
@@ -160,7 +184,6 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
     doc.save(`classpulse-gradebook-${new Date().toISOString().slice(0, 10)}.pdf`);
   };
 
-  // Export Individual Student Report Card PDF
   const exportStudentReportPDF = (student) => {
     const summary = computeStudentSummary(student);
     const sScores = scores[student.id] || {};
@@ -177,8 +200,12 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
     doc.setTextColor(30, 41, 59);
     doc.setFontSize(14);
     doc.text(`Student: ${student.name}`, 14, 45);
-    doc.setFontSize(11);
-    doc.text(`Behavior Points: ${student.points} pts   |   Current Streak: ${student.streak || 0}   |   Final Average: ${summary.finalAvg}% (${summary.letter})`, 14, 53);
+    doc.setFontSize(10.5);
+    doc.text(
+      `Behavior XP: ${student.points} pts   |   Attendance: ${summary.attScore}%   |   Final Average: ${summary.finalAvg}% (${summary.letter})`,
+      14,
+      53
+    );
 
     const rows = columns.map(c => {
       const val = sScores[c.id];
@@ -186,8 +213,11 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
       return [c.title, `${c.weight}%`, val !== undefined && val !== '' ? `${val} / ${c.maxScore}` : 'Not graded', pct];
     });
 
+    if (syncAttendance) {
+      rows.push(['Attendance Score', `${attendanceWeight}%`, `${summary.attScore}%`, `${summary.attScore}%`]);
+    }
     if (syncParticipation) {
-      rows.push(['Class Participation (Auto-Synced)', `${participationWeight}%`, `${summary.partScore} / 100`, `${summary.partScore}%`]);
+      rows.push(['Behavior XP & Participation', `${participationWeight}%`, `${student.points} pts`, `${summary.partScore}%`]);
     }
 
     autoTable(doc, {
@@ -201,13 +231,12 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
     doc.save(`${student.name.replace(/\s+/g, '-').toLowerCase()}-report-card.pdf`);
   };
 
-  // Export CSV
   const exportGradebookCSV = () => {
     const headers = [
       'Student Name',
       ...columns.map(c => `${c.title} (/${c.maxScore})`),
-      ...(syncParticipation ? ['Participation %'] : []),
-      'Behavior Points',
+      ...(syncAttendance ? ['Attendance %'] : []),
+      ...(syncParticipation ? ['Behavior XP'] : []),
       'Final Average %',
       'Letter Grade',
     ];
@@ -217,8 +246,8 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
       return [
         `"${s.name.replace(/"/g, '""')}"`,
         ...columns.map(c => (sScores[c.id] !== undefined ? sScores[c.id] : '')),
-        ...(syncParticipation ? [summary.partScore] : []),
-        s.points,
+        ...(syncAttendance ? [`${summary.attScore}%`] : []),
+        ...(syncParticipation ? [s.points] : []),
         summary.finalAvg,
         summary.letter,
       ].join(',');
@@ -235,62 +264,75 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
 
   return (
     <div className="space-y-4">
-      {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <BookCheck className="w-6 h-6 text-primary-500" />
-            Interactive Gradebook
+            Blackboard Gradebook
           </h2>
           <p className="text-sm text-slate-500">
-            Click any cell to enter grades • Color-coded averages &amp; 1-click PDF report cards
+            Unified academic grid • Assignments, Attendance %, Behavior XP &amp; Weighted Totals
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setShowAddCol(true)}
-            className="btn-primary text-xs sm:text-sm flex items-center gap-1.5"
-          >
-            <Plus className="w-4 h-4" />
-            Add Assignment / Exam
+          <button onClick={() => setShowAddCol(true)} className="btn-primary text-xs sm:text-sm flex items-center gap-1.5">
+            <Plus className="w-4 h-4" /> Add Column
           </button>
-          <button
-            onClick={exportClassPDF}
-            className="btn-warning text-xs sm:text-sm flex items-center gap-1.5"
-          >
-            <FileText className="w-4 h-4" />
-            Export PDF
+          <button onClick={exportClassPDF} className="btn-warning text-xs sm:text-sm flex items-center gap-1.5">
+            <FileText className="w-4 h-4" /> Export PDF
           </button>
-          <button
-            onClick={exportGradebookCSV}
-            className="btn-success text-xs sm:text-sm flex items-center gap-1.5"
-          >
-            <Download className="w-4 h-4" />
-            Export CSV
+          <button onClick={exportGradebookCSV} className="btn-success text-xs sm:text-sm flex items-center gap-1.5">
+            <Download className="w-4 h-4" /> Export CSV
           </button>
         </div>
       </div>
 
       {/* Controls Bar */}
-      <div className="glass-card p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search student..."
-          className="px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300 sm:w-64"
-        />
-        <label className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-700 cursor-pointer select-none">
+      <div className="glass-card p-3.5 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <input
-            type="checkbox"
-            checked={syncParticipation}
-            onChange={toggleSyncParticipation}
-            className="w-4 h-4 accent-primary-600 rounded"
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search student..."
+            className="px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300 w-full sm:w-56"
           />
-          <Sparkles className="w-4 h-4 text-amber-500" />
-          Auto-sync Participation ({participationWeight}%) from Behavior Points
-        </label>
+          <div className="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl">
+            <ArrowUpDown className="w-3.5 h-3.5 text-slate-500" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="bg-transparent text-xs font-bold text-slate-700 focus:outline-none"
+            >
+              <option value="name">Sort: Roster Order</option>
+              <option value="highest">Sort: Highest Grade</option>
+              <option value="lowest">Sort: Lowest Grade</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-700">
+          <label className="flex items-center gap-1.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={syncAttendance}
+              onChange={() => onSaveGradebook({ ...gradebook, syncAttendance: !syncAttendance })}
+              className="w-4 h-4 accent-primary-600 rounded"
+            />
+            <span>Attendance ({attendanceWeight}%)</span>
+          </label>
+          <label className="flex items-center gap-1.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={syncParticipation}
+              onChange={() => onSaveGradebook({ ...gradebook, syncParticipation: !syncParticipation })}
+              className="w-4 h-4 accent-primary-600 rounded"
+            />
+            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+            <span>Behavior XP ({participationWeight}%)</span>
+          </label>
+        </div>
       </div>
 
       {/* Spreadsheet Table */}
@@ -304,7 +346,7 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
                   <th key={col.id} className="p-3 min-w-[130px]">
                     <div className="flex items-center justify-between gap-1">
                       <div>
-                        <p className="text-slate-800">{col.title}</p>
+                        <p className="text-slate-800 truncate max-w-[110px]">{col.title}</p>
                         <p className="text-[10px] font-medium text-slate-400">
                           Max {col.maxScore} • {col.weight}%
                         </p>
@@ -319,21 +361,25 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
                     </div>
                   </th>
                 ))}
-                {syncParticipation && (
-                  <th className="p-3 min-w-[120px]">
-                    <p className="text-primary-700">Participation</p>
-                    <p className="text-[10px] font-medium text-primary-400">
-                      Auto • {participationWeight}%
-                    </p>
+                {syncAttendance && (
+                  <th className="p-3 min-w-[110px]">
+                    <p className="text-blue-700">Attendance</p>
+                    <p className="text-[10px] font-medium text-blue-400">Auto • {attendanceWeight}%</p>
                   </th>
                 )}
-                <th className="p-3 text-center min-w-[90px]">Final %</th>
+                {syncParticipation && (
+                  <th className="p-3 min-w-[115px]">
+                    <p className="text-primary-700">Behavior XP</p>
+                    <p className="text-[10px] font-medium text-primary-400">Auto • {participationWeight}%</p>
+                  </th>
+                )}
+                <th className="p-3 text-center min-w-[90px]">Total %</th>
                 <th className="p-3 text-center min-w-[70px]">Grade</th>
                 <th className="p-3 text-center min-w-[90px]">Report</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {filteredStudents.map(student => {
+              {displayedStudents.map(student => {
                 const summary = computeStudentSummary(student);
                 const sScores = scores[student.id] || {};
                 return (
@@ -364,10 +410,17 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
                         </td>
                       );
                     })}
+                    {syncAttendance && (
+                      <td className="p-3">
+                        <span className={`inline-block px-2.5 py-1 rounded-xl text-xs font-bold border ${getScoreColor(summary.attScore)}`}>
+                          {summary.attScore}%
+                        </span>
+                      </td>
+                    )}
                     {syncParticipation && (
                       <td className="p-3">
                         <span className={`inline-block px-2.5 py-1 rounded-xl text-xs font-bold border ${getScoreColor(summary.partScore)}`}>
-                          {summary.partScore}%
+                          {student.points} XP ({summary.partScore}%)
                         </span>
                       </td>
                     )}
@@ -399,7 +452,7 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
         </div>
       </div>
 
-      {/* Add Assignment / Exam Modal */}
+      {/* Add Column Modal */}
       {showAddCol && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-fade-in"
@@ -411,12 +464,8 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
             className="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 space-y-4 animate-slide-up"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-slate-800">Add Assignment / Exam</h3>
-              <button
-                type="button"
-                onClick={() => setShowAddCol(false)}
-                className="p-2 rounded-xl hover:bg-slate-100 text-slate-400"
-              >
+              <h3 className="text-lg font-extrabold text-slate-800">Add Gradebook Column</h3>
+              <button type="button" onClick={() => setShowAddCol(false)} className="p-2 rounded-xl hover:bg-slate-100 text-slate-400">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -428,7 +477,7 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
                 value={colTitle}
                 onChange={(e) => setColTitle(e.target.value)}
                 placeholder="e.g., Unit 3 Quiz"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary-400"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -456,16 +505,11 @@ export default function Gradebook({ students, gradebook, onSaveGradebook, teache
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowAddCol(false)}
-                className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200"
-              >
+              <button type="button" onClick={() => setShowAddCol(false)} className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100">
                 Cancel
               </button>
               <button type="submit" className="btn-primary text-sm flex items-center gap-1.5">
-                <Check className="w-4 h-4" />
-                Create Column
+                <Check className="w-4 h-4" /> Create Column
               </button>
             </div>
           </form>

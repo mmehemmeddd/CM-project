@@ -2,10 +2,11 @@ import { createContext, useContext, useState, useEffect } from 'react';
 
 const AuthContext = createContext(null);
 
-const AUTH_STORAGE_KEY = 'classpulse_auth_user_v2';
+const AUTH_STORAGE_KEY = 'classpulse_auth_user_v3';
 
 export const DEFAULT_TEACHER = {
   id: 'teacher-sahila-mammadli',
+  role: 'teacher',
   name: 'Sahila Mammadli',
   displayName: 'Ms. Sahila Mammadli',
   email: 'sahila.mammadli@classpulse.edu',
@@ -14,11 +15,6 @@ export const DEFAULT_TEACHER = {
   className: 'Homeroom • 30 Students',
 };
 
-/**
- * AuthProvider manages teacher authentication state.
- * Default profile is set to Sahila Mammadli for instant classroom readiness,
- * while keeping Google OAuth (`loginWithGoogle`) ready to plug in later.
- */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
@@ -43,10 +39,9 @@ export function AuthProvider({ children }) {
     }
   }, [user]);
 
-  // Future Google OAuth entry point
   const loginWithGoogle = async () => {
     setIsLoggingIn(true);
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await new Promise((resolve) => setTimeout(resolve, 350));
     setUser({
       ...DEFAULT_TEACHER,
       id: 'google-sahila-mammadli',
@@ -64,12 +59,27 @@ export function AuthProvider({ children }) {
     const trimmedEmail = email.trim() || 'teacher@classpulse.edu';
     setUser({
       id: `teacher-${Date.now()}`,
+      role: 'teacher',
       name: trimmedName,
       displayName: trimmedName,
       email: trimmedEmail,
       avatar: '🧑‍🏫',
       provider: 'quick',
       className: 'My Classroom',
+    });
+  };
+
+  const loginAsStudent = (student) => {
+    if (!student) return;
+    setUser({
+      id: student.id,
+      role: 'student',
+      studentId: student.id,
+      name: student.name,
+      displayName: student.name,
+      avatar: student.avatar || '🧑‍🎓',
+      provider: 'student-roster',
+      className: 'Student Portal',
     });
   };
 
@@ -81,11 +91,13 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider
       value={{
         user,
+        role: user?.role || 'teacher',
         isAuthenticated: !!user,
         isLoggingIn,
         loginWithGoogle,
         loginAsDefaultTeacher,
         loginQuickTeacher,
+        loginAsStudent,
         logout,
       }}
     >
