@@ -73,6 +73,7 @@ export default function App() {
   const [attendance, setAttendance] = useState({});
   const [assignments, setAssignments] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
+  const [completedLessonIds, setCompletedLessonIds] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [selectedStudentId, setSelectedStudentId] = useState(null);
@@ -111,11 +112,21 @@ export default function App() {
       setLoading(false);
     }
     loadAll();
+    const unsubLessons = classroomApi.subscribeLessons((liveLessons) => {
+      if (mounted) setLessons(liveLessons);
+    });
     return () => {
       mounted = false;
+      unsubLessons();
       clearInterval(undoTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    const sid = user?.studentId || students[0]?.id;
+    if (!sid) return;
+    classroomApi.getLessonProgress(sid).then(setCompletedLessonIds);
+  }, [user?.studentId, students]);
 
   const triggerUndoToast = useCallback((message, prevSnapshot) => {
     clearInterval(undoTimerRef.current);
@@ -291,10 +302,22 @@ export default function App() {
     setLessons(updated);
   }, []);
 
+  const handleReorderLessons = useCallback(async (orderedList) => {
+    const updated = await classroomApi.reorderLessonPlans(orderedList);
+    setLessons(updated);
+  }, []);
+
   const handleDeleteLesson = useCallback(async (id) => {
     const updated = await classroomApi.deleteLessonPlan(id);
     setLessons(updated);
   }, []);
+
+  const handleToggleLessonComplete = useCallback(async (lessonId) => {
+    const sid = user?.studentId || students[0]?.id;
+    if (!sid) return;
+    const next = await classroomApi.toggleLessonCompleted(sid, lessonId, user?.id);
+    setCompletedLessonIds(next);
+  }, [user?.studentId, user?.id, students]);
 
   const handleAddAnnouncement = useCallback(async (text) => {
     const updated = await classroomApi.addAnnouncement(text, 'Ms. Sahila Mammadli');
@@ -423,6 +446,7 @@ export default function App() {
             lessons={lessons}
             rules={rules}
             onSaveLesson={handleSaveLesson}
+            onReorderLessons={handleReorderLessons}
             onDeleteLesson={handleDeleteLesson}
             teacherName={teacherName}
           />
@@ -561,9 +585,12 @@ export default function App() {
             rules={rules}
             routines={routines}
             announcements={announcements}
+            lessons={lessons}
+            completedLessonIds={completedLessonIds}
             assignments={assignments}
             gradebook={gradebook}
             attendance={attendance}
+            onToggleLessonComplete={handleToggleLessonComplete}
             onSubmitAssignment={handleSubmitAssignment}
             onUpdateAvatar={handleUpdateStudentAvatar}
           />

@@ -1,5 +1,6 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
@@ -16,17 +17,17 @@ export const isFirebaseConfigured = Boolean(
 
 let app = null;
 let auth = null;
+let db = null;
 let googleProvider = null;
 
 if (isFirebaseConfigured) {
   app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
   auth = getAuth(app);
+  db = getFirestore(app);
   googleProvider = new GoogleAuthProvider();
   googleProvider.setCustomParameters({ prompt: 'select_account' });
 }
 
-// Single Authorized Teacher Email (case-insensitive)
-// Set VITE_TEACHER_EMAIL in Netlify/env, or update in Teacher Settings.
 export const DEFAULT_TEACHER_EMAIL =
   import.meta.env.VITE_TEACHER_EMAIL || 'muhammad.mammdv@gmail.com';
 
@@ -57,4 +58,4 @@ export function isTeacherEmail(email) {
   return email.trim().toLowerCase() === getAuthorizedTeacherEmail();
 }
 
-export { auth, googleProvider };
+export { auth, db, googleProvider };

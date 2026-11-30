@@ -12,6 +12,10 @@ import {
   FileText,
   Megaphone,
   User,
+  BookOpen,
+  Video,
+  Check,
+  Search,
 } from 'lucide-react';
 import { getLevelInfo, getStudentBadges } from '../utils/badges';
 import { computeStudentAttendancePct } from '../services/classroomApi';
@@ -21,6 +25,7 @@ import { avatarOptions } from '../data/defaults';
 
 const STUDENT_TABS = [
   { id: 'overview', label: 'My Home', icon: Home },
+  { id: 'lessons', label: 'Lessons', icon: BookOpen },
   { id: 'assignments', label: 'Assignments', icon: ClipboardCheck },
   { id: 'grades', label: 'My Grades', icon: BookCheck },
   { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
@@ -33,13 +38,18 @@ export default function StudentPortal({
   rules,
   routines,
   announcements = [],
+  lessons = [],
+  completedLessonIds = [],
   assignments,
   gradebook,
   attendance,
+  onToggleLessonComplete,
   onSubmitAssignment,
   onUpdateAvatar,
 }) {
   const [tab, setTab] = useState('overview');
+  const [lessonFilter, setLessonFilter] = useState('all'); // all | in_progress | completed
+  const [lessonSearch, setLessonSearch] = useState('');
   const [activeAssign, setActiveAssign] = useState(null);
   const [subText, setSubText] = useState('');
   const [subLink, setSubLink] = useState('');
@@ -245,6 +255,169 @@ export default function StudentPortal({
           </div>
         </div>
       )}
+
+      {tab === 'lessons' && (() => {
+        const publishedLessons = lessons.filter(l => l.published !== false);
+        const completedCount = publishedLessons.filter(l => completedLessonIds.includes(l.id)).length;
+        const progressPctLessons = publishedLessons.length > 0
+          ? Math.round((completedCount / publishedLessons.length) * 100)
+          : 0;
+        const filteredLessons = publishedLessons.filter(l => {
+          const matchesSearch =
+            l.topic.toLowerCase().includes(lessonSearch.toLowerCase()) ||
+            (l.grade || '').toLowerCase().includes(lessonSearch.toLowerCase());
+          const isDone = completedLessonIds.includes(l.id);
+          if (lessonFilter === 'completed') return matchesSearch && isDone;
+          if (lessonFilter === 'in_progress') return matchesSearch && !isDone;
+          return matchesSearch;
+        });
+
+        return (
+          <div className="space-y-4">
+            {/* Lesson Progress Banner */}
+            <div className="glass-card p-4 space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="text-slate-700">Lesson Completion Progress</span>
+                <span className="text-emerald-600">{completedCount} / {publishedLessons.length} ({progressPctLessons}%)</span>
+              </div>
+              <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-emerald-400 to-teal-500 rounded-full transition-all duration-500"
+                  style={{ width: `${progressPctLessons}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Filter & Search */}
+            <div className="glass-card p-3 flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
+              <div className="flex items-center gap-2 flex-1">
+                <Search className="w-4 h-4 text-slate-400 ml-1" />
+                <input
+                  type="text"
+                  value={lessonSearch}
+                  onChange={(e) => setLessonSearch(e.target.value)}
+                  placeholder="Search lessons..."
+                  className="flex-1 bg-transparent text-sm focus:outline-none"
+                />
+              </div>
+              <div className="flex gap-1.5">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'in_progress', label: 'In Progress' },
+                  { id: 'completed', label: 'Completed' },
+                ].map(f => (
+                  <button
+                    key={f.id}
+                    onClick={() => setLessonFilter(f.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                      lessonFilter === f.id
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Empty State or Lesson Cards */}
+            {filteredLessons.length === 0 ? (
+              <div className="glass-card p-12 text-center space-y-2">
+                <div className="text-5xl">📖</div>
+                <p className="text-base font-bold text-slate-700">No lessons published yet</p>
+                <p className="text-xs text-slate-400">
+                  Check back soon when Ms. Sahila Mammadli publishes new lessons.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filteredLessons.map(l => {
+                  const isDone = completedLessonIds.includes(l.id);
+                  return (
+                    <div
+                      key={l.id}
+                      className={`glass-card p-5 flex flex-col justify-between gap-4 border ${
+                        isDone ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-100'
+                      }`}
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-primary-50 text-primary-700">
+                            {l.date} • {l.grade}
+                          </span>
+                          {isDone && (
+                            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                              ✓ Completed
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-lg font-extrabold text-slate-800">{l.topic}</h3>
+                        <p className="text-xs text-slate-600">
+                          <strong className="text-slate-800">Objectives:</strong> {l.objectives || '—'}
+                        </p>
+                        {l.readingMaterial && (
+                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs text-slate-700">
+                            <p className="font-bold text-slate-800 mb-0.5">Reading Material</p>
+                            <p>{l.readingMaterial}</p>
+                          </div>
+                        )}
+                        {l.homework && (
+                          <p className="text-xs text-slate-600">
+                            <strong className="text-slate-800">Homework:</strong> {l.homework}
+                          </p>
+                        )}
+                        {l.videoUrl && (
+                          <a
+                            href={l.videoUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-50 text-primary-700 text-xs font-bold hover:bg-primary-100"
+                          >
+                            <Video className="w-3.5 h-3.5" />
+                            Watch Video / Resource
+                          </a>
+                        )}
+                        {l.attachments?.length > 0 && (
+                          <div className="space-y-1.5 pt-1">
+                            {l.attachments.map(att => (
+                              <button
+                                key={att.id}
+                                onClick={() => openPdf(att.id)}
+                                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold"
+                              >
+                                <span className="flex items-center gap-2 truncate">
+                                  <FileText className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                                  <span className="truncate">{att.name}</span>
+                                </span>
+                                <span className="flex items-center gap-1 font-bold">
+                                  <Eye className="w-3.5 h-3.5" /> Open PDF
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        onClick={() => onToggleLessonComplete && onToggleLessonComplete(l.id)}
+                        className={`w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
+                          isDone
+                            ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                            : 'bg-primary-600 hover:bg-primary-700 text-white shadow-sm'
+                        }`}
+                      >
+                        <Check className="w-4 h-4" />
+                        {isDone ? 'Completed' : 'Mark as Completed'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {tab === 'assignments' && (
         <div className="space-y-3">

@@ -1,4 +1,14 @@
 import {
+  collection,
+  doc,
+  setDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  orderBy,
+} from 'firebase/firestore';
+import { db, isFirebaseConfigured } from '../config/firebase';
+import {
   defaultStudents,
   defaultRules,
   defaultRoutines,
@@ -29,6 +39,7 @@ const KEYS = {
   ATTENDANCE: 'classpulse_attendance_v1',
   ASSIGNMENTS: 'classpulse_assignments_v1',
   ANNOUNCEMENTS: 'classpulse_announcements_v1',
+  LESSON_PROGRESS: 'classpulse_lesson_progress_v1',
   SNAPSHOT_PREFIX: 'classpulse_daily_snapshot_',
 };
 
@@ -499,18 +510,70 @@ export const classroomApi = {
     return gradebook;
   },
 
-  // ─── Lesson Plans ──────────────────────────────────────────
+  // ─── Lesson Plans (with Real-Time Firestore Sync) ───────────
   async getLessonPlans() {
-    return readLocal(KEYS.LESSONS, defaultLessonPlans);
+    const list = readLocal(KEYS.LESSONS, defaultLessonPlans);
+    return [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  },
+
+  subscribeLessons(onUpdate) {
+    if (!isFirebaseConfigured || !db) return () => {};
+    try {
+      const q = query(collection(db, 'lessons'), orderBy('order', 'asc'));
+      return onSnapshot(
+        q,
+        (snap) => {
+          if (snap.empty) return;
+          const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          writeLocal(KEYS.LESSONS, list);
+          onUpdate(list);
+        },
+        () => {
+          // Ignore permission errors before auth completes
+        }
+      );
+    } catch {
+      return () => {};
+    }
   },
 
   async saveLessonPlan(plan) {
     const lessons = readLocal(KEYS.LESSONS, defaultLessonPlans);
     const exists = lessons.some(l => l.id === plan.id);
+    const normalized = {
+      published: true,
+      order: exists ? (plan.order ?? 0) : lessons.length,
+      ...plan,
+      id: plan.id || `lp-${Date.now()}`,
+    };
     const updated = exists
-      ? lessons.map(l => (l.id === plan.id ? plan : l))
-      : [{ ...plan, id: plan.id || `lp-${Date.now()}` }, ...lessons];
+      ? lessons.map(l => (l.id === normalized.id ? normalized : l))
+      : [...lessons, normalized];
+    const sorted = [...updated].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    writeLocal(KEYS.LESSONS, sorted);
+
+    if (isFirebaseConfigured && db) {
+      try {
+        await setDoc(doc(db, 'lessons', normalized.id), normalized, { merge: true });
+      } catch (err) {
+        console.warn('Firestore saveLessonPlan skipped:', err.message);
+      }
+    }
+    return sorted;
+  },
+
+  async reorderLessonPlans(orderedList) {
+    const updated = orderedList.map((item, idx) => ({ ...item, order: idx }));
     writeLocal(KEYS.LESSONS, updated);
+    if (isFirebaseConfigured && db) {
+      try {
+        await Promise.all(
+          updated.map(l => setDoc(doc(db, 'lessons', l.id), { order: l.order }, { merge: true }))
+        );
+      } catch (err) {
+        console.warn('Firestore reorder skipped:', err.message);
+      }
+    }
     return updated;
   },
 
@@ -518,7 +581,42 @@ export const classroomApi = {
     const lessons = readLocal(KEYS.LESSONS, defaultLessonPlans);
     const updated = lessons.filter(l => l.id !== id);
     writeLocal(KEYS.LESSONS, updated);
+    if (isFirebaseConfigured && db) {
+      try {
+        await deleteDoc(doc(db, 'lessons', id));
+      } catch (err) {
+        console.warn('Firestore deleteLessonPlan skipped:', err.message);
+      }
+    }
     return updated;
+  },
+
+  async getLessonProgress(studentId) {
+    const all = readLocal(KEYS.LESSON_PROGRESS, {});
+    return all[studentId] || [];
+  },
+
+  async toggleLessonCompleted(studentId, lessonId, authUid = null) {
+    const all = readLocal(KEYS.LESSON_PROGRESS, {});
+    const current = all[studentId] || [];
+    const next = current.includes(lessonId)
+      ? current.filter(id => id !== lessonId)
+      : [...current, lessonId];
+    const updated = { ...all, [studentId]: next };
+    writeLocal(KEYS.LESSON_PROGRESS, updated);
+
+    if (isFirebaseConfigured && db && authUid) {
+      try {
+        await setDoc(doc(db, 'lessonProgress', authUid), {
+          studentId,
+          completedIds: next,
+          updatedAt: new Date().toISOString(),
+        }, { merge: true });
+      } catch (err) {
+        console.warn('Firestore progress sync skipped:', err.message);
+      }
+    }
+    return next;
   },
 
   // ─── Logs & Reset ──────────────────────────────────────────

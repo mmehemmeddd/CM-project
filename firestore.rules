@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isTeacher() {
+      return isSignedIn() &&
+        request.auth.token.email != null &&
+        request.auth.token.email.matches('(?i)^muhammad\\.mammdv@gmail\\.com$');
+    }
+
+    // Lessons: students can only read published lessons; only teacher can create/modify/delete
+    match /lessons/{lessonId} {
+      allow read: if isSignedIn() && (resource.data.published == true || isTeacher());
+      allow create, update, delete: if isTeacher();
+    }
+
+    // Student lesson completion progress: each user can read/write their own progress; teacher can read all
+    match /lessonProgress/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isTeacher());
+      allow create, update: if isSignedIn() && request.auth.uid == userId;
+      allow delete: if isTeacher();
+    }
+  }
+}
