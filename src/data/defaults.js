@@ -1,13 +1,6 @@
-// Default sample data for ClassPulse
+import { initialStudents } from './initialStudents';
 
-export const defaultStudents = [
-  { id: '1', name: 'Emma Johnson', avatar: '🧑‍🎓', points: 65, streak: 3, history: [] },
-  { id: '2', name: 'Liam Smith', avatar: '👦', points: 40, streak: 1, history: [] },
-  { id: '3', name: 'Sophia Williams', avatar: '👧', points: 85, streak: 4, history: [] },
-  { id: '4', name: 'Noah Brown', avatar: '🧒', points: 25, streak: 0, history: [] },
-  { id: '5', name: 'Olivia Davis', avatar: '👩‍🎓', points: 55, streak: 2, history: [] },
-  { id: '6', name: 'James Wilson', avatar: '👨‍🎓', points: 35, streak: 0, history: [] },
-];
+export const defaultStudents = initialStudents;
 
 export const defaultRules = [
   { id: '1', text: 'Raise your hand to speak', icon: '✋', color: 'bg-primary-100 text-primary-700' },
@@ -19,7 +12,8 @@ export const defaultRules = [
 export const defaultRoutines = [
   { id: '1', text: 'Morning Check-in', done: false, icon: '☀️' },
   { id: '2', text: 'Group Work Transition', done: false, icon: '👥' },
-  { id: '3', text: 'End-of-Day Wrap-up', done: false, icon: '🌙' },
+  { id: '3', text: 'Independent Study', done: false, icon: '📖' },
+  { id: '4', text: 'End-of-Day Wrap-up', done: false, icon: '🌙' },
 ];
 
 export const rewardReasons = [
@@ -36,7 +30,10 @@ export const penaltyReasons = [
   { label: 'Missing Homework', points: -10, icon: '📋' },
 ];
 
-export const avatarOptions = ['🧑‍🎓', '👦', '👧', '🧒', '👩‍🎓', '👨‍🎓', '👶', '🧑', '👩', '👨', '🦸', '🦹', '🧙', '🧝', '🧚'];
+export const avatarOptions = [
+  '🧑‍🎓', '👦', '👧', '🧒', '👩‍🎓', '👨‍🎓', '🦊', '🐼',
+  '🦁', '🐸', '🦉', '🦄', '🚀', '🌟', '🎨', '📚',
+];
 
 export const levelBadges = [
   { min: 0, max: 29, level: 1, name: 'Rookie', color: 'bg-slate-200 text-slate-700', emoji: '🌱' },

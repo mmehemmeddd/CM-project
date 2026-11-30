@@ -2,20 +2,31 @@ import { createContext, useContext, useState, useEffect } from 'react';
 
 const AuthContext = createContext(null);
 
-const AUTH_STORAGE_KEY = 'classpulse_auth_user';
+const AUTH_STORAGE_KEY = 'classpulse_auth_user_v2';
+
+export const DEFAULT_TEACHER = {
+  id: 'teacher-sahila-mammadli',
+  name: 'Sahila Mammadli',
+  displayName: 'Ms. Sahila Mammadli',
+  email: 'sahila.mammadli@classpulse.edu',
+  avatar: '👩‍🏫',
+  provider: 'default',
+  className: 'Homeroom • 30 Students',
+};
 
 /**
  * AuthProvider manages teacher authentication state.
- * Structured so real Google OAuth (e.g., @react-oauth/google or Firebase Auth)
- * can be plugged into `loginWithGoogle` without changing consumer components.
+ * Default profile is set to Sahila Mammadli for instant classroom readiness,
+ * while keeping Google OAuth (`loginWithGoogle`) ready to plug in later.
  */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
       const saved = localStorage.getItem(AUTH_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : null;
+      if (saved === 'LOGGED_OUT') return null;
+      return saved ? JSON.parse(saved) : DEFAULT_TEACHER;
     } catch {
-      return null;
+      return DEFAULT_TEACHER;
     }
   });
   const [isLoggingIn, setIsLoggingIn] = useState(false);
@@ -25,49 +36,40 @@ export function AuthProvider({ children }) {
       if (user) {
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
       } else {
-        localStorage.removeItem(AUTH_STORAGE_KEY);
+        localStorage.setItem(AUTH_STORAGE_KEY, 'LOGGED_OUT');
       }
     } catch (e) {
       console.warn('Failed to persist auth user:', e);
     }
   }, [user]);
 
-  // Future Google OAuth entry point: replace the simulated delay with real OAuth token exchange
+  // Future Google OAuth entry point
   const loginWithGoogle = async () => {
     setIsLoggingIn(true);
-    await new Promise((resolve) => setTimeout(resolve, 450));
+    await new Promise((resolve) => setTimeout(resolve, 400));
     setUser({
-      id: 'google-demo-teacher',
-      name: 'Ms. Taylor',
-      email: 'taylor@classpulse.edu',
-      avatar: '👩‍🏫',
+      ...DEFAULT_TEACHER,
+      id: 'google-sahila-mammadli',
       provider: 'google',
-      className: 'Room 204 • Grade 5',
     });
     setIsLoggingIn(false);
   };
 
+  const loginAsDefaultTeacher = () => {
+    setUser(DEFAULT_TEACHER);
+  };
+
   const loginQuickTeacher = (name, email) => {
-    const trimmedName = name.trim() || 'Teacher';
+    const trimmedName = name.trim() || 'Sahila Mammadli';
     const trimmedEmail = email.trim() || 'teacher@classpulse.edu';
     setUser({
       id: `teacher-${Date.now()}`,
       name: trimmedName,
+      displayName: trimmedName,
       email: trimmedEmail,
       avatar: '🧑‍🏫',
       provider: 'quick',
       className: 'My Classroom',
-    });
-  };
-
-  const loginDemoClass = () => {
-    setUser({
-      id: 'demo-class-teacher',
-      name: 'Demo Teacher',
-      email: 'demo@classpulse.edu',
-      avatar: '🌟',
-      provider: 'demo',
-      className: 'Demo Class • 5B',
     });
   };
 
@@ -82,8 +84,8 @@ export function AuthProvider({ children }) {
         isAuthenticated: !!user,
         isLoggingIn,
         loginWithGoogle,
+        loginAsDefaultTeacher,
         loginQuickTeacher,
-        loginDemoClass,
         logout,
       }}
     >

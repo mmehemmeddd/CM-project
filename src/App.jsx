@@ -2,244 +2,221 @@ import { useState, useEffect, useCallback } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Home,
-  Trophy,
-  Shuffle,
-  ClipboardList,
-  Settings,
-  Zap,
+  Users,
   Swords,
   ShoppingBag,
+  Wrench,
+  Trophy,
+  BarChart3,
+  Settings,
+  Zap,
   LogOut,
 } from 'lucide-react';
-import {
-  defaultStudents,
-  defaultRules,
-  defaultRoutines,
-  defaultBoss,
-  defaultStoreItems,
-} from './data/defaults';
-import { loadState, saveState, exportAllData, importData } from './utils/storage';
+import { classroomApi } from './services/classroomApi';
 import { playRewardSound } from './utils/sounds';
 import { useAuth } from './context/AuthContext';
 import LoginScreen from './components/LoginScreen';
 import Dashboard from './components/Dashboard';
+import StudentGrid from './components/StudentGrid';
 import BossBattle from './components/BossBattle';
 import RewardStore from './components/RewardStore';
-import Leaderboard from './components/Leaderboard';
+import QuickBar from './components/QuickBar';
 import RandomPicker from './components/RandomPicker';
-import ActivityLog from './components/ActivityLog';
+import Leaderboard from './components/Leaderboard';
+import AnalyticsReports from './components/AnalyticsReports';
 import SettingsPanel from './components/SettingsPanel';
 import StudentModal from './components/StudentModal';
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Home', icon: Home },
+  { id: 'students', label: 'Students', icon: Users },
   { id: 'boss', label: 'Boss', icon: Swords },
   { id: 'store', label: 'Store', icon: ShoppingBag },
-  { id: 'picker', label: 'Tools', icon: Shuffle },
+  { id: 'tools', label: 'Tools', icon: Wrench },
   { id: 'leaderboard', label: 'Podium', icon: Trophy },
-  { id: 'log', label: 'Log', icon: ClipboardList },
+  { id: 'reports', label: 'Reports', icon: BarChart3 },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 export default function App() {
   const { user, isAuthenticated, logout } = useAuth();
   const [activeTab, setActiveTab] = useState('home');
-  const [students, setStudents] = useState(() => loadState('STUDENTS') || defaultStudents);
-  const [rules, setRules] = useState(() => loadState('RULES') || defaultRules);
-  const [routines, setRoutines] = useState(() => loadState('ROUTINES') || defaultRoutines);
-  const [logs, setLogs] = useState(() => loadState('LOGS') || []);
-  const [boss, setBoss] = useState(() => loadState('BOSS') || defaultBoss);
-  const [storeItems, setStoreItems] = useState(() => loadState('STORE') || defaultStoreItems);
+  const [students, setStudents] = useState([]);
+  const [rules, setRules] = useState([]);
+  const [routines, setRoutines] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [boss, setBoss] = useState(null);
+  const [storeItems, setStoreItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [lastNegativeId, setLastNegativeId] = useState(null);
 
-  // Persist state in localStorage
-  useEffect(() => saveState('STUDENTS', students), [students]);
-  useEffect(() => saveState('RULES', rules), [rules]);
-  useEffect(() => saveState('ROUTINES', routines), [routines]);
-  useEffect(() => saveState('LOGS', logs), [logs]);
-  useEffect(() => saveState('BOSS', boss), [boss]);
-  useEffect(() => saveState('STORE', storeItems), [storeItems]);
-
-  const addLog = useCallback((studentName, reason, points) => {
-    const entry = {
-      id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
-      studentName,
-      reason,
-      points,
-      timestamp: new Date().toISOString(),
-    };
-    setLogs(prev => [entry, ...prev].slice(0, 200));
+  // Initial load via classroomApi service layer
+  useEffect(() => {
+    let mounted = true;
+    async function loadAll() {
+      const [st, ru, ro, lo, bo, sto] = await Promise.all([
+        classroomApi.getStudents(),
+        classroomApi.getRules(),
+        classroomApi.getRoutines(),
+        classroomApi.getActivityLogs(),
+        classroomApi.getBoss(),
+        classroomApi.getStoreItems(),
+      ]);
+      if (!mounted) return;
+      setStudents(st);
+      setRules(ru);
+      setRoutines(ro);
+      setLogs(lo);
+      setBoss(bo);
+      setStoreItems(sto);
+      setLoading(false);
+    }
+    loadAll();
+    return () => { mounted = false; };
   }, []);
 
-  const updateStudentPoints = useCallback((studentId, points, reason) => {
-    const targetStudent = students.find(s => s.id === studentId);
-    if (!targetStudent) return;
-
-    setStudents(prev =>
-      prev.map(s =>
-        s.id === studentId
-          ? {
-              ...s,
-              points: Math.max(0, s.points + points),
-              streak: points > 0 ? (s.streak || 0) + 1 : 0,
-              history: [...(s.history || []), { points, reason, time: new Date().toISOString() }],
-            }
-          : s
-      )
-    );
-
-    addLog(targetStudent.name, reason, points);
+  const updateStudentPoints = useCallback(async (studentId, points, reason) => {
+    const res = await classroomApi.updateStudentPoints(studentId, points, reason);
+    setStudents(res.students);
+    setLogs(res.logs);
+    setBoss(res.boss);
 
     if (points < 0) {
       setLastNegativeId(studentId);
       setTimeout(() => setLastNegativeId(null), 600);
     }
 
-    // Update Class Boss HP (positive points deal damage; negative points heal the Boss)
-    setBoss(prev => {
-      if (prev.hp <= 0) return prev;
-      const nextHp = Math.max(0, Math.min(prev.maxHp, prev.hp - points));
-      const justDefeated = prev.hp > 0 && nextHp === 0;
-      if (justDefeated) {
-        setTimeout(() => {
-          playRewardSound();
-          confetti({
-            particleCount: 200,
-            spread: 120,
-            origin: { y: 0.5 },
-            colors: ['#6366f1', '#10b981', '#fbbf24', '#f43f5e'],
-          });
-        }, 250);
-      }
-      return {
-        ...prev,
-        hp: nextHp,
-        defeatedCount: justDefeated ? (prev.defeatedCount || 0) + 1 : prev.defeatedCount || 0,
-      };
-    });
-  }, [students, addLog]);
-
-  const spendStudentPoints = useCallback((studentId, cost, reason) => {
-    const targetStudent = students.find(s => s.id === studentId);
-    if (!targetStudent) return;
-
-    setStudents(prev =>
-      prev.map(s =>
-        s.id === studentId
-          ? {
-              ...s,
-              points: Math.max(0, s.points - cost),
-              history: [...(s.history || []), { points: -cost, reason, time: new Date().toISOString() }],
-            }
-          : s
-      )
-    );
-    addLog(targetStudent.name, reason, -cost);
-  }, [students, addLog]);
-
-  const addStudent = useCallback((name, avatar) => {
-    const newStudent = {
-      id: Date.now().toString(),
-      name,
-      avatar,
-      points: 0,
-      streak: 0,
-      history: [],
-    };
-    setStudents(prev => [...prev, newStudent]);
+    if (res.justDefeated) {
+      setTimeout(() => {
+        playRewardSound();
+        confetti({
+          particleCount: 200,
+          spread: 120,
+          origin: { y: 0.5 },
+          colors: ['#6366f1', '#10b981', '#fbbf24', '#f43f5e'],
+        });
+      }, 250);
+    }
   }, []);
 
-  const removeStudent = useCallback((id) => {
-    setStudents(prev => prev.filter(s => s.id !== id));
+  const spendStudentPoints = useCallback(async (studentId, cost, reason) => {
+    const res = await classroomApi.redeemReward(studentId, cost, reason);
+    setStudents(res.students);
+    setLogs(res.logs);
   }, []);
 
-  const addRule = useCallback((text, icon) => {
-    const colors = [
-      'bg-primary-100 text-primary-700',
-      'bg-blue-100 text-blue-700',
-      'bg-emerald-100 text-emerald-700',
-      'bg-amber-100 text-amber-700',
-      'bg-purple-100 text-purple-700',
-    ];
-    setRules(prev => [
-      ...prev,
-      { id: Date.now().toString(), text, icon, color: colors[prev.length % colors.length] },
-    ]);
+  const addStudent = useCallback(async (name, avatar) => {
+    const updated = await classroomApi.addStudent(name, avatar);
+    setStudents(updated);
   }, []);
 
-  const removeRule = useCallback((id) => {
-    setRules(prev => prev.filter(r => r.id !== id));
+  const removeStudent = useCallback(async (id) => {
+    const updated = await classroomApi.removeStudent(id);
+    setStudents(updated);
   }, []);
 
-  const toggleRoutine = useCallback((id) => {
-    setRoutines(prev => {
-      const updated = prev.map(r => (r.id === id ? { ...r, done: !r.done } : r));
-      if (updated.length > 0 && updated.every(r => r.done)) {
-        confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 } });
-      }
-      return updated;
-    });
+  const bulkImportStudents = useCallback(async (names) => {
+    const updated = await classroomApi.bulkImportStudents(names);
+    setStudents(updated);
   }, []);
 
-  const resetRoutines = useCallback(() => {
-    setRoutines(prev => prev.map(r => ({ ...r, done: false })));
+  const addRule = useCallback(async (text, icon) => {
+    const updated = await classroomApi.addRule(text, icon);
+    setRules(updated);
   }, []);
 
-  const resetAllPoints = useCallback(() => {
-    setStudents(prev => prev.map(s => ({ ...s, points: 0, streak: 0, history: [] })));
-    setLogs([]);
+  const editRule = useCallback(async (id, text, icon) => {
+    const updated = await classroomApi.updateRule(id, text, icon);
+    setRules(updated);
   }, []);
 
-  const handleResetBoss = useCallback(() => {
-    setBoss(prev => ({ ...prev, hp: prev.maxHp }));
+  const removeRule = useCallback(async (id) => {
+    const updated = await classroomApi.removeRule(id);
+    setRules(updated);
   }, []);
 
-  const handleNextBoss = useCallback(() => {
+  const toggleRoutine = useCallback(async (id) => {
+    const updated = await classroomApi.toggleRoutine(id);
+    setRoutines(updated);
+    if (updated.length > 0 && updated.every(r => r.done)) {
+      confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 } });
+    }
+  }, []);
+
+  const resetRoutines = useCallback(async () => {
+    const updated = await classroomApi.resetRoutines();
+    setRoutines(updated);
+  }, []);
+
+  const resetSemesterPoints = useCallback(async () => {
+    const res = await classroomApi.resetSemesterPoints();
+    setStudents(res.students);
+    setLogs(res.logs);
+  }, []);
+
+  const handleResetBoss = useCallback(async () => {
+    if (!boss) return;
+    const updated = await classroomApi.saveBoss({ ...boss, hp: boss.maxHp });
+    setBoss(updated);
+  }, [boss]);
+
+  const handleNextBoss = useCallback(async () => {
+    if (!boss) return;
     const bossRoster = [
       { name: 'The Noise Dragon', emoji: '🐉', reward: '5-Minute Dance Party & Free Time!' },
       { name: 'Captain Distraction', emoji: '👾', reward: 'Extra Recess / Brain Break!' },
       { name: 'The Homework Goblin', emoji: '👹', reward: 'No-Homework Weekend Pass!' },
       { name: 'Sir Chatterbox', emoji: '🤖', reward: 'Class Movie / Popcorn Afternoon!' },
     ];
-    setBoss(prev => {
-      const nextLevel = prev.level + 1;
-      const nextTemplate = bossRoster[(nextLevel - 1) % bossRoster.length];
-      const nextMaxHp = 200 + (nextLevel - 1) * 50;
-      return {
-        ...prev,
-        ...nextTemplate,
-        level: nextLevel,
-        maxHp: nextMaxHp,
-        hp: nextMaxHp,
-      };
+    const nextLevel = boss.level + 1;
+    const nextTemplate = bossRoster[(nextLevel - 1) % bossRoster.length];
+    const nextMaxHp = 200 + (nextLevel - 1) * 50;
+    const updated = await classroomApi.saveBoss({
+      ...boss,
+      ...nextTemplate,
+      level: nextLevel,
+      maxHp: nextMaxHp,
+      hp: nextMaxHp,
     });
-  }, []);
+    setBoss(updated);
+  }, [boss]);
 
-  const addStoreItem = useCallback((item) => {
-    setStoreItems(prev => [...prev, { id: `store-${Date.now()}`, ...item }]);
-  }, []);
+  const addStoreItem = useCallback(async (item) => {
+    const updated = await classroomApi.saveStoreItems([
+      ...storeItems,
+      { id: `store-${Date.now()}`, ...item },
+    ]);
+    setStoreItems(updated);
+  }, [storeItems]);
 
-  const editStoreItem = useCallback((id, updated) => {
-    setStoreItems(prev => prev.map(item => (item.id === id ? { ...item, ...updated } : item)));
-  }, []);
+  const editStoreItem = useCallback(async (id, patch) => {
+    const updated = await classroomApi.saveStoreItems(
+      storeItems.map(item => (item.id === id ? { ...item, ...patch } : item))
+    );
+    setStoreItems(updated);
+  }, [storeItems]);
 
-  const removeStoreItem = useCallback((id) => {
-    setStoreItems(prev => prev.filter(item => item.id !== id));
-  }, []);
+  const removeStoreItem = useCallback(async (id) => {
+    const updated = await classroomApi.saveStoreItems(
+      storeItems.filter(item => item.id !== id)
+    );
+    setStoreItems(updated);
+  }, [storeItems]);
 
   const handleExport = useCallback(() => {
-    exportAllData(students, rules, routines, logs, boss, storeItems);
-  }, [students, rules, routines, logs, boss, storeItems]);
+    classroomApi.exportBackupJSON();
+  }, []);
 
   const handleImport = useCallback(async (file) => {
     try {
-      const data = await importData(file);
+      const data = await classroomApi.importBackupJSON(file);
       setStudents(data.students);
       setRules(data.rules);
       setRoutines(data.routines);
-      if (data.logs) setLogs(data.logs);
+      setLogs(data.logs || []);
       if (data.boss) setBoss(data.boss);
       if (data.storeItems) setStoreItems(data.storeItems);
     } catch (err) {
@@ -256,6 +233,19 @@ export default function App() {
     return <LoginScreen />;
   }
 
+  if (loading || !boss) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-center space-y-2">
+          <div className="w-12 h-12 rounded-2xl bg-primary-600 text-white flex items-center justify-center mx-auto animate-bounce">
+            <Zap className="w-6 h-6" />
+          </div>
+          <p className="text-sm font-semibold text-slate-500">Loading ClassPulse...</p>
+        </div>
+      </div>
+    );
+  }
+
   const selectedStudent = students.find(s => s.id === selectedStudentId);
 
   const renderContent = () => {
@@ -263,18 +253,26 @@ export default function App() {
       case 'home':
         return (
           <Dashboard
-            students={students}
             rules={rules}
             routines={routines}
-            lastNegativeId={lastNegativeId}
-            onStudentClick={openStudentModal}
-            onAddStudent={addStudent}
-            onRemoveStudent={removeStudent}
             onAddRule={addRule}
+            onEditRule={editRule}
             onRemoveRule={removeRule}
             onToggleRoutine={toggleRoutine}
             onResetRoutines={resetRoutines}
           />
+        );
+      case 'students':
+        return (
+          <div className="space-y-4">
+            <StudentGrid
+              students={students}
+              lastNegativeId={lastNegativeId}
+              onStudentClick={openStudentModal}
+              onAddStudent={addStudent}
+              onRemoveStudent={removeStudent}
+            />
+          </div>
         );
       case 'boss':
         return (
@@ -295,24 +293,44 @@ export default function App() {
             onRemoveStoreItem={removeStoreItem}
           />
         );
-      case 'picker':
-        return <RandomPicker students={students} />;
+      case 'tools':
+        return (
+          <div className="space-y-6">
+            <QuickBar />
+            <RandomPicker students={students} />
+          </div>
+        );
       case 'leaderboard':
         return <Leaderboard students={students} />;
-      case 'log':
-        return <ActivityLog logs={logs} onReset={resetAllPoints} />;
+      case 'reports':
+        return (
+          <AnalyticsReports
+            students={students}
+            logs={logs}
+            onExportCSV={() => classroomApi.exportReportCSV(students, logs)}
+            onResetSemester={resetSemesterPoints}
+          />
+        );
       case 'settings':
-        return <SettingsPanel onExport={handleExport} onImport={handleImport} />;
+        return (
+          <SettingsPanel
+            students={students}
+            snapshots={classroomApi.getDailySnapshots()}
+            onExport={handleExport}
+            onImport={handleImport}
+            onBulkImportStudents={bulkImportStudents}
+          />
+        );
       default:
         return null;
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-primary-50/30 to-slate-100 pb-20 md:pb-4">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-primary-50/30 to-slate-100 pb-20 lg:pb-6">
       {/* Header */}
       <header className="sticky top-0 z-40 glass-card rounded-none border-x-0 border-t-0 px-3 sm:px-4 py-2.5">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
           {/* Logo */}
           <div className="flex items-center gap-2">
             <div className="w-9 h-9 bg-gradient-to-br from-primary-500 to-purple-600 rounded-xl flex items-center justify-center shadow-md">
@@ -344,18 +362,22 @@ export default function App() {
             ))}
           </nav>
 
-          {/* Teacher Profile Badge & Logout */}
+          {/* Teacher Profile Badge & Logout / Switch Profile */}
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-primary-50/80 border border-primary-100">
               <span className="text-lg leading-none">{user?.avatar || '👩‍🏫'}</span>
-              <div className="hidden sm:block text-left">
-                <p className="text-xs font-bold text-slate-700 leading-none">{user?.name}</p>
-                <p className="text-[10px] text-primary-500 font-medium mt-0.5">Teacher Mode</p>
+              <div className="text-left">
+                <p className="text-xs font-bold text-slate-800 leading-none">
+                  {user?.displayName || user?.name || 'Sahila Mammadli'}
+                </p>
+                <p className="text-[10px] text-primary-500 font-medium mt-0.5 hidden sm:block">
+                  Teacher Mode
+                </p>
               </div>
             </div>
             <button
               onClick={logout}
-              title="Log out"
+              title="Logout / Switch Profile"
               className="p-2 rounded-xl text-slate-400 hover:text-coral-600 hover:bg-coral-50 transition-all"
             >
               <LogOut className="w-4 h-4" />
@@ -365,18 +387,18 @@ export default function App() {
       </header>
 
       {/* Content */}
-      <main className="max-w-6xl mx-auto px-3 py-4 md:px-6 md:py-6">
+      <main className="max-w-7xl mx-auto px-3 py-4 md:px-6 md:py-6">
         {renderContent()}
       </main>
 
       {/* Mobile & Tablet bottom nav */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 glass-card rounded-none border-x-0 border-b-0 pb-safe">
-        <div className="flex items-center justify-around px-1 py-1">
+        <div className="flex items-center justify-around px-1 py-1 overflow-x-auto">
           {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               onClick={() => setActiveTab(id)}
-              className={`nav-item px-1.5 py-1.5 ${activeTab === id ? 'active' : ''}`}
+              className={`nav-item px-1.5 py-1.5 min-w-[44px] ${activeTab === id ? 'active' : ''}`}
             >
               <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
               <span className="text-[9px] sm:text-[10px] font-medium">{label}</span>
