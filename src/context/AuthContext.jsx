@@ -2,6 +2,8 @@ import { createContext, useContext, useState, useEffect } from 'react';
 import {
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
@@ -56,7 +58,27 @@ function mapFirebaseError(err) {
   if (code === 'auth/popup-closed-by-user') {
     return 'Google sign-in was cancelled.';
   }
+  if (code === 'auth/popup-blocked') {
+    return 'Popup was blocked by browser. Redirecting to Google Sign-In...';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error. Please check your internet connection.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Too many attempts. Please wait a moment and try again.';
+  }
+  if (code === 'auth/user-disabled') {
+    return 'This account has been disabled.';
+  }
   return err?.message || 'Authentication failed. Please try again.';
+}
+
+function isStandaloneMobilePwa() {
+  const isStandalone =
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  return isStandalone && isMobile;
 }
 
 export function AuthProvider({ children }) {
@@ -92,7 +114,6 @@ export function AuthProvider({ children }) {
       };
     }
 
-    // Student account: match or create in 30-student roster
     const { student } = await classroomApi.linkOrCreateStudentAccount({
       email: cleanEmail,
       name: displayName,
@@ -114,35 +135,45 @@ export function AuthProvider({ children }) {
     };
   };
 
-  // Persistent Firebase session listener
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
       setAuthLoading(false);
       return undefined;
     }
+
+    // Complete any pending mobile redirect login
+    getRedirectResult(auth).catch(() => {});
+
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser) {
-        const pendingRosterId = sessionStorage.getItem('classpulse_pending_roster_id') || '';
-        sessionStorage.removeItem('classpulse_pending_roster_id');
-        const session = await buildSessionUser({
-          uid: fbUser.uid,
-          email: fbUser.email,
-          displayName: fbUser.displayName,
-          photoURL: fbUser.photoURL,
-          provider: fbUser.providerData?.[0]?.providerId || 'firebase',
-          rosterStudentId: pendingRosterId,
-        });
-        setUser(session);
-      } else {
-        setUser(null);
-        setPreviewStudentMode(false);
+      try {
+        if (fbUser) {
+          const pendingRosterId = sessionStorage.getItem('classpulse_pending_roster_id') || '';
+          const pendingName = sessionStorage.getItem('classpulse_pending_display_name') || '';
+          sessionStorage.removeItem('classpulse_pending_roster_id');
+          sessionStorage.removeItem('classpulse_pending_display_name');
+
+          const session = await buildSessionUser({
+            uid: fbUser.uid,
+            email: fbUser.email,
+            displayName: fbUser.displayName || pendingName,
+            photoURL: fbUser.photoURL,
+            provider: fbUser.providerData?.[0]?.providerId || 'firebase',
+            rosterStudentId: pendingRosterId,
+          });
+          setUser(session);
+        } else {
+          setUser(null);
+          setPreviewStudentMode(false);
+        }
+      } catch (err) {
+        console.error('Auth state sync error:', err);
+      } finally {
+        setAuthLoading(false);
       }
-      setAuthLoading(false);
     });
     return () => unsub();
   }, []);
 
-  // Persist local fallback session
   useEffect(() => {
     if (isFirebaseConfigured) return;
     try {
@@ -157,9 +188,23 @@ export function AuthProvider({ children }) {
     setIsSubmitting(true);
     try {
       if (isFirebaseConfigured && auth && googleProvider) {
-        await signInWithPopup(auth, googleProvider);
+        if (isStandaloneMobilePwa()) {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        }
+        try {
+          await signInWithPopup(auth, googleProvider);
+        } catch (popupErr) {
+          if (
+            popupErr?.code === 'auth/popup-blocked' ||
+            popupErr?.code === 'auth/operation-not-supported-in-this-environment'
+          ) {
+            await signInWithRedirect(auth, googleProvider);
+            return;
+          }
+          throw popupErr;
+        }
       } else {
-        // Local fallback when Firebase env keys are not yet configured
         const teacherEmail = getAuthorizedTeacherEmail();
         const session = await buildSessionUser({
           uid: `local-google-${Date.now()}`,
@@ -186,7 +231,6 @@ export function AuthProvider({ children }) {
         if (!cleanEmail || !password) throw new Error('Please enter both email and password.');
         const accounts = readLocalAccounts();
         const found = accounts.find(a => a.email === cleanEmail);
-        // Allow authorized teacher email with any 6+ char password in local mode if not yet registered
         if (!found) {
           if (isTeacherEmail(cleanEmail) && password.length >= 6) {
             const session = await buildSessionUser({
@@ -228,6 +272,7 @@ export function AuthProvider({ children }) {
       if (password.length < 6) throw new Error('Password must be at least 6 characters.');
 
       if (isFirebaseConfigured && auth) {
+        sessionStorage.setItem('classpulse_pending_display_name', fullName.trim());
         if (rosterStudentId) {
           sessionStorage.setItem('classpulse_pending_roster_id', rosterStudentId);
         }
@@ -277,7 +322,7 @@ export function AuthProvider({ children }) {
   };
 
   const togglePreviewStudentMode = () => {
-    if (!user?.isTeacherAccount) return; // Strict RBAC guard
+    if (!user?.isTeacherAccount) return;
     setPreviewStudentMode(prev => !prev);
   };
 

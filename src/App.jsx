@@ -117,6 +117,37 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    let active = true;
+    classroomApi.fetchAllFromCloud().then((cloud) => {
+      if (!active || !cloud) return;
+      if (cloud.students) setStudents(cloud.students);
+      if (cloud.rules) setRules(cloud.rules);
+      if (cloud.routines) setRoutines(cloud.routines);
+      if (cloud.logs) setLogs(cloud.logs);
+      if (cloud.gradebook) setGradebook(cloud.gradebook);
+      if (cloud.attendance) setAttendance(cloud.attendance);
+      if (cloud.assignments) setAssignments(cloud.assignments);
+      if (cloud.announcements) setAnnouncements(cloud.announcements);
+    });
+    const unsubCloud = classroomApi.subscribeClassroomState((patch) => {
+      if (!active) return;
+      if (patch.students) setStudents(patch.students);
+      if (patch.rules) setRules(patch.rules);
+      if (patch.routines) setRoutines(patch.routines);
+      if (patch.logs) setLogs(patch.logs);
+      if (patch.gradebook) setGradebook(patch.gradebook);
+      if (patch.attendance) setAttendance(patch.attendance);
+      if (patch.assignments) setAssignments(patch.assignments);
+      if (patch.announcements) setAnnouncements(patch.announcements);
+    });
+    return () => {
+      active = false;
+      unsubCloud();
+    };
+  }, [isAuthenticated]);
+
+  useEffect(() => {
     const sid = user?.studentId || students[0]?.id;
     if (!sid) return;
     classroomApi.getLessonProgress(sid).then(setCompletedLessonIds);

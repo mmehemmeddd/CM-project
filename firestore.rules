@@ -23,5 +23,11 @@ service cloud.firestore {
       allow create, update: if isSignedIn() && request.auth.uid == userId;
       allow delete: if isTeacher();
     }
+
+    // Shared classroom state (students, rules, routines, attendance, assignments, gradebook, announcements)
+    match /classroomState/{stateKey} {
+      allow read: if isSignedIn();
+      allow write: if isTeacher() || (isSignedIn() && (stateKey == 'classpulse_assignments_v1' || stateKey == 'classpulse_students_v2'));
+    }
   }
 }

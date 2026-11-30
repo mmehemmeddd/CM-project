@@ -1,13 +1,15 @@
 import {
   collection,
   doc,
+  getDoc,
+  getDocs,
   setDoc,
   deleteDoc,
   onSnapshot,
   query,
   orderBy,
 } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from '../config/firebase';
+import { auth, db, isFirebaseConfigured } from '../config/firebase';
 import {
   defaultStudents,
   defaultRules,
@@ -59,6 +61,30 @@ function writeLocal(key, value) {
   } catch (err) {
     console.warn('localStorage write failed:', err);
   }
+  // Cross-device cloud sync via Firestore
+  if (isFirebaseConfigured && db && auth?.currentUser) {
+    setDoc(
+      doc(db, 'classroomState', key),
+      { value, updatedAt: new Date().toISOString() },
+      { merge: true }
+    ).catch((err) => console.warn('Firestore state sync skipped:', err.message));
+  }
+}
+
+async function readCloudOrLocal(key, fallback) {
+  if (isFirebaseConfigured && db && auth?.currentUser) {
+    try {
+      const snap = await getDoc(doc(db, 'classroomState', key));
+      if (snap.exists() && snap.data()?.value !== undefined) {
+        const val = snap.data().value;
+        localStorage.setItem(key, JSON.stringify(val));
+        return val;
+      }
+    } catch {
+      // Fallback to localStorage
+    }
+  }
+  return readLocal(key, fallback);
 }
 
 function saveDailySnapshot() {
@@ -100,9 +126,71 @@ export function computeStudentAttendancePct(attendance, studentId) {
 }
 
 export const classroomApi = {
+  // ─── Real-Time Cross-Device Sync ───────────────────────────
+  subscribeClassroomState(onSync) {
+    if (!isFirebaseConfigured || !db || !auth?.currentUser) return () => {};
+    try {
+      return onSnapshot(
+        collection(db, 'classroomState'),
+        (snap) => {
+          const patch = {};
+          snap.docs.forEach((d) => {
+            const val = d.data()?.value;
+            if (val === undefined) return;
+            try {
+              localStorage.setItem(d.id, JSON.stringify(val));
+            } catch {
+              // ignore
+            }
+            if (d.id === KEYS.STUDENTS) patch.students = val;
+            else if (d.id === KEYS.RULES) patch.rules = val;
+            else if (d.id === KEYS.ROUTINES) patch.routines = val;
+            else if (d.id === KEYS.LOGS) patch.logs = val;
+            else if (d.id === KEYS.GRADEBOOK) patch.gradebook = val;
+            else if (d.id === KEYS.ATTENDANCE) patch.attendance = val;
+            else if (d.id === KEYS.ASSIGNMENTS) patch.assignments = val;
+            else if (d.id === KEYS.ANNOUNCEMENTS) patch.announcements = val;
+          });
+          if (Object.keys(patch).length > 0) onSync(patch);
+        },
+        () => {}
+      );
+    } catch {
+      return () => {};
+    }
+  },
+
+  async fetchAllFromCloud() {
+    if (!isFirebaseConfigured || !db || !auth?.currentUser) return null;
+    try {
+      const snap = await getDocs(collection(db, 'classroomState'));
+      const result = {};
+      snap.docs.forEach((d) => {
+        const val = d.data()?.value;
+        if (val === undefined) return;
+        try {
+          localStorage.setItem(d.id, JSON.stringify(val));
+        } catch {
+          // ignore
+        }
+        if (d.id === KEYS.STUDENTS) result.students = val;
+        else if (d.id === KEYS.RULES) result.rules = val;
+        else if (d.id === KEYS.ROUTINES) result.routines = val;
+        else if (d.id === KEYS.LOGS) result.logs = val;
+        else if (d.id === KEYS.GRADEBOOK) result.gradebook = val;
+        else if (d.id === KEYS.ATTENDANCE) result.attendance = val;
+        else if (d.id === KEYS.ASSIGNMENTS) result.assignments = val;
+        else if (d.id === KEYS.ANNOUNCEMENTS) result.announcements = val;
+      });
+      return result;
+    } catch {
+      return null;
+    }
+  },
+
   // ─── Students ──────────────────────────────────────────────
   async getStudents() {
-    return readLocal(KEYS.STUDENTS, defaultStudents);
+    return readCloudOrLocal(KEYS.STUDENTS, defaultStudents);
   },
 
   async addStudent(name, avatar) {
@@ -136,7 +224,7 @@ export const classroomApi = {
   },
 
   async linkOrCreateStudentAccount({ email, name, rosterStudentId }) {
-    const students = readLocal(KEYS.STUDENTS, defaultStudents);
+    const students = await readCloudOrLocal(KEYS.STUDENTS, defaultStudents);
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanName = (name || '').trim();
 
