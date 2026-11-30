@@ -7,9 +7,7 @@ import {
   ClipboardCheck,
   BookCheck,
   BookOpen,
-  Swords,
   Wrench,
-  Trophy,
   BarChart3,
   Settings,
   Zap,
@@ -27,10 +25,8 @@ import AttendanceTracker from './components/AttendanceTracker';
 import AssignmentsHub from './components/AssignmentsHub';
 import Gradebook from './components/Gradebook';
 import LessonPlans from './components/LessonPlans';
-import BossBattle from './components/BossBattle';
 import QuickBar from './components/QuickBar';
 import RandomPicker from './components/RandomPicker';
-import Leaderboard from './components/Leaderboard';
 import AnalyticsReports from './components/AnalyticsReports';
 import SettingsPanel from './components/SettingsPanel';
 import StudentModal from './components/StudentModal';
@@ -43,9 +39,7 @@ const TEACHER_NAV = [
   { id: 'assignments', label: 'Assignments', icon: ClipboardCheck },
   { id: 'gradebook', label: 'Gradebook', icon: BookCheck },
   { id: 'lessons', label: 'Lessons', icon: BookOpen },
-  { id: 'boss', label: 'Boss', icon: Swords },
   { id: 'tools', label: 'Tools', icon: Wrench },
-  { id: 'leaderboard', label: 'Podium', icon: Trophy },
   { id: 'reports', label: 'Reports', icon: BarChart3 },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -451,14 +445,6 @@ export default function App() {
             teacherName={teacherName}
           />
         );
-      case 'boss':
-        return (
-          <BossBattle
-            boss={boss}
-            onResetBoss={handleResetBoss}
-            onNextBoss={handleNextBoss}
-          />
-        );
       case 'tools':
         return (
           <div className="space-y-6">
@@ -466,8 +452,6 @@ export default function App() {
             <RandomPicker students={students} />
           </div>
         );
-      case 'leaderboard':
-        return <Leaderboard students={students} />;
       case 'reports':
         return (
           <AnalyticsReports
