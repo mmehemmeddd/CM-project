@@ -31,7 +31,7 @@ export const CLOUD_CONFIG = {
 };
 
 const KEYS = {
-  STUDENTS: 'classpulse_students_v2',
+  STUDENTS: 'classpulse_students_v3',
   RULES: 'classpulse_rules_v2',
   ROUTINES: 'classpulse_routines_v2',
   LOGS: 'classpulse_logs_v2',
