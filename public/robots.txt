@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://cm-project-kappa.vercel.app/sitemap.xml
+Sitemap: https://cmpulse.vercel.app/sitemap.xml
