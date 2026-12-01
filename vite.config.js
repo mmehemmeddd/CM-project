@@ -3,11 +3,23 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom'],
+          'firebase-auth': ['firebase/app', 'firebase/auth'],
+          'firebase-db': ['firebase/firestore'],
+          'ui-vendor': ['lucide-react', 'canvas-confetti'],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png'],
+      includeAssets: ['favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'robots.txt'],
       manifest: {
         name: 'ClassPulse - Classroom Management',
         short_name: 'ClassPulse',
