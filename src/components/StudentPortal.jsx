@@ -22,6 +22,7 @@ import { computeStudentAttendancePct } from '../services/classroomApi';
 import { getPdfBlobUrl } from '../utils/pdfDb';
 import { getLetterGrade } from './Gradebook';
 import { avatarOptions } from '../data/defaults';
+import { sanitizeExternalUrl } from '../utils/validation';
 
 const STUDENT_TABS = [
   { id: 'overview', label: 'My Home', icon: Home },
@@ -367,11 +368,11 @@ export default function StudentPortal({
                             <strong className="text-slate-800">Homework:</strong> {l.homework}
                           </p>
                         )}
-                        {l.videoUrl && (
+                        {sanitizeExternalUrl(l.videoUrl) && (
                           <a
-                            href={l.videoUrl}
+                            href={sanitizeExternalUrl(l.videoUrl)}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-50 text-primary-700 text-xs font-bold hover:bg-primary-100"
                           >
                             <Video className="w-3.5 h-3.5" />

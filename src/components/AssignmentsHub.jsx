@@ -14,6 +14,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { savePdfFile, getPdfBlobUrl, deletePdfFile } from '../utils/pdfDb';
+import { sanitizeExternalUrl } from '../utils/validation';
 
 const CATEGORIES = ['Homework', 'Quiz', 'Project', 'Exam'];
 
@@ -502,11 +503,11 @@ export default function AssignmentsHub({
                     <p className="text-sm text-slate-700 whitespace-pre-wrap">
                       {activeAssignment.submissions[gradingStudent.id].text || 'No written text submitted.'}
                     </p>
-                    {activeAssignment.submissions[gradingStudent.id].link && (
+                    {sanitizeExternalUrl(activeAssignment.submissions[gradingStudent.id].link) && (
                       <a
-                        href={activeAssignment.submissions[gradingStudent.id].link}
+                        href={sanitizeExternalUrl(activeAssignment.submissions[gradingStudent.id].link)}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 text-xs font-bold text-primary-600 hover:underline"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />

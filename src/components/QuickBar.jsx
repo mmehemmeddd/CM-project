@@ -17,6 +17,7 @@ function NoiseMeter() {
   const [level, setLevel] = useState(0);
   const [threshold, setThreshold] = useState(70);
   const [alertTriggered, setAlertTriggered] = useState(false);
+  const [micError, setMicError] = useState('');
   const analyserRef = useRef(null);
   const audioCtxRef = useRef(null);
   const streamRef = useRef(null);
@@ -24,6 +25,7 @@ function NoiseMeter() {
   const alertTimeoutRef = useRef(null);
 
   const startListening = async () => {
+    setMicError('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -46,7 +48,7 @@ function NoiseMeter() {
       };
       tick();
     } catch {
-      alert('Microphone access is required for the noise meter.');
+      setMicError('Microphone permission is required to measure classroom noise.');
     }
   };
 
@@ -99,7 +101,9 @@ function NoiseMeter() {
           <span className="text-lg">{getBarEmoji()}</span>
         </div>
         <button
+          type="button"
           onClick={isListening ? stopListening : startListening}
+          aria-label={isListening ? 'Stop microphone noise meter' : 'Start microphone noise meter'}
           className={`p-2 rounded-xl transition-all duration-200 ${
             isListening
               ? 'bg-coral-100 text-coral-600 hover:bg-coral-200'
@@ -109,6 +113,11 @@ function NoiseMeter() {
           {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
         </button>
       </div>
+      {micError && (
+        <p role="alert" className="text-xs font-semibold text-coral-600 bg-coral-50 px-3 py-1.5 rounded-xl mb-2">
+          {micError}
+        </p>
+      )}
       {/* Level bar */}
       <div className="h-4 bg-slate-100 rounded-full overflow-hidden mb-2">
         <div

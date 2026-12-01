@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import { savePdfFile, getPdfBlobUrl, deletePdfFile } from '../utils/pdfDb';
+import { sanitizeExternalUrl } from '../utils/validation';
 
 export default function LessonPlans({
   lessons,
@@ -297,11 +298,11 @@ export default function LessonPlans({
                     <p><strong className="text-slate-800">Homework:</strong> {plan.homework || '—'}</p>
                   </div>
 
-                  {plan.videoUrl && (
+                  {sanitizeExternalUrl(plan.videoUrl) && (
                     <a
-                      href={plan.videoUrl}
+                      href={sanitizeExternalUrl(plan.videoUrl)}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 text-xs font-bold text-primary-600 hover:underline"
                     >
                       <Video className="w-3.5 h-3.5" />
