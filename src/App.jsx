@@ -74,6 +74,7 @@ export default function App() {
   const [lastNegativeId, setLastNegativeId] = useState(null);
 
   const [undoToast, setUndoToast] = useState(null);
+  const [statusToast, setStatusToast] = useState(null);
   const undoTimerRef = useRef(null);
 
   useEffect(() => {
@@ -330,8 +331,11 @@ export default function App() {
       if (data.lessons) setLessons(data.lessons);
       if (data.attendance) setAttendance(data.attendance);
       if (data.assignments) setAssignments(data.assignments);
+      setStatusToast({ type: 'success', text: 'Backup imported successfully.' });
+      setTimeout(() => setStatusToast(null), 3500);
     } catch (err) {
-      alert(err.message);
+      setStatusToast({ type: 'error', text: err.message || 'Could not import backup file.' });
+      setTimeout(() => setStatusToast(null), 4000);
     }
   }, []);
 
@@ -484,18 +488,21 @@ export default function App() {
 
           {/* Desktop Teacher Nav */}
           {role === 'teacher' && (
-            <nav className="hidden xl:flex items-center gap-0.5">
+            <nav aria-label="Teacher navigation" className="hidden xl:flex items-center gap-0.5">
               {TEACHER_NAV.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
+                  type="button"
                   onClick={() => setActiveTab(id)}
-                  className={`flex items-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-semibold transition-all duration-200 ${
+                  aria-current={activeTab === id ? 'page' : undefined}
+                  aria-label={label}
+                  className={`flex items-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 ${
                     activeTab === id
                       ? 'bg-primary-100 text-primary-700 shadow-sm'
                       : 'text-slate-500 hover:text-primary-600 hover:bg-primary-50'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                   {label}
                 </button>
               ))}
@@ -574,6 +581,20 @@ export default function App() {
           )}
         </Suspense>
       </main>
+
+      {/* Status Toast */}
+      {statusToast && (
+        <div
+          role="status"
+          className={`fixed top-16 right-4 z-50 px-4 py-2.5 rounded-2xl text-xs font-bold shadow-lg animate-slide-up ${
+            statusToast.type === 'error'
+              ? 'bg-coral-600 text-white'
+              : 'bg-emerald-600 text-white'
+          }`}
+        >
+          {statusToast.text}
+        </div>
+      )}
 
       {/* 10-Second Floating Undo Toast */}
       {role === 'teacher' && undoToast && (

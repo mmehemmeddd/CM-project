@@ -13,7 +13,16 @@ export default function StudentModal({ student, onClose, onUpdatePoints }) {
   const [shaking, setShaking] = useState(false);
   const shakeTimerRef = useRef(null);
 
-  useEffect(() => () => clearTimeout(shakeTimerRef.current), []);
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      clearTimeout(shakeTimerRef.current);
+    };
+  }, [onClose]);
 
   const streak = student.streak || 0;
   const hasCombo = streak >= 3;
@@ -56,7 +65,13 @@ export default function StudentModal({ student, onClose, onUpdatePoints }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm animate-fade-in" onClick={onClose}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Manage points for ${student.name}`}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm animate-fade-in"
+      onClick={onClose}
+    >
       <div
         className={`w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92vh] overflow-y-auto animate-slide-up ${shaking ? 'animate-shake ring-4 ring-coral-400' : ''}`}
         onClick={(e) => e.stopPropagation()}
