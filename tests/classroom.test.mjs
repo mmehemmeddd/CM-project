@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getLevelInfo, getStudentBadges } from '../src/utils/badges.js';
 import { initialStudents } from '../src/data/initialStudents.js';
+import { sanitizeExternalUrl, isValidEmail, clampNumber } from '../src/utils/validation.js';
 
 test('initialStudents contains the 5 configured students with 0 starting points', () => {
   assert.equal(initialStudents.length, 5);
@@ -61,4 +62,21 @@ test('getStudentBadges unlocks Sharpshooter, Team Hero, Unstoppable, and Zen Mas
   assert.ok(badgeIds.includes('team_hero'));
   assert.ok(badgeIds.includes('unstoppable'));
   assert.ok(badgeIds.includes('zen_master'));
+});
+
+test('sanitizeExternalUrl allows http/https and blocks javascript/data XSS payloads', () => {
+  assert.equal(sanitizeExternalUrl('https://youtube.com/watch?v=123'), 'https://youtube.com/watch?v=123');
+  assert.equal(sanitizeExternalUrl('http://example.com/resource'), 'http://example.com/resource');
+  assert.equal(sanitizeExternalUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeExternalUrl('data:text/html,<script>alert(1)</script>'), '');
+  assert.equal(sanitizeExternalUrl('not-a-url'), '');
+  assert.equal(sanitizeExternalUrl(''), '');
+});
+
+test('isValidEmail and clampNumber validate inputs cleanly', () => {
+  assert.equal(isValidEmail('muhammad.mammdv@gmail.com'), true);
+  assert.equal(isValidEmail('invalid-email'), false);
+  assert.equal(clampNumber(120, 0, 100), 100);
+  assert.equal(clampNumber(-5, 0, 100), 0);
+  assert.equal(clampNumber('abc', 0, 100, 10), 10);
 });
