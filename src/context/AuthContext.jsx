@@ -73,14 +73,6 @@ function mapFirebaseError(err) {
   return err?.message || 'Authentication failed. Please try again.';
 }
 
-function isStandaloneMobilePwa() {
-  const isStandalone =
-    window.matchMedia?.('(display-mode: standalone)').matches ||
-    window.navigator.standalone === true;
-  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  return isStandalone && isMobile;
-}
-
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     if (isFirebaseConfigured) return null;
@@ -188,10 +180,6 @@ export function AuthProvider({ children }) {
     setIsSubmitting(true);
     try {
       if (isFirebaseConfigured && auth && googleProvider) {
-        if (isStandaloneMobilePwa()) {
-          await signInWithRedirect(auth, googleProvider);
-          return;
-        }
         try {
           await signInWithPopup(auth, googleProvider);
         } catch (popupErr) {

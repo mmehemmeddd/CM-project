@@ -6,17 +6,17 @@ export default function QuickBar() {
   const [noiseAlert, setNoiseAlert] = useState(false);
 
   return (
-    <div className="space-y-3 mb-4">
+    <div className="space-y-4 mb-6">
       {noiseAlert && (
         <div
           role="alert"
           aria-live="assertive"
-          className="w-full px-6 py-6 rounded-3xl bg-coral-600 text-white shadow-xl border-4 border-coral-300 text-center animate-bounce-in"
+          className="w-full px-6 py-7 rounded-3xl bg-coral-600 text-white shadow-xl border-4 border-coral-300 text-center animate-bounce-in"
         >
-          <p className="text-3xl sm:text-5xl md:text-6xl font-black uppercase tracking-wider leading-tight">
+          <p className="text-4xl sm:text-6xl font-black uppercase tracking-wider leading-tight">
             🤫 PLEASE BE QUIET!
           </p>
-          <p className="text-sm sm:text-lg font-extrabold uppercase tracking-widest mt-2 text-coral-100">
+          <p className="text-sm sm:text-xl font-extrabold uppercase tracking-widest mt-2 text-coral-100">
             TOO MUCH NOISE IN THE CLASSROOM
           </p>
         </div>
@@ -140,14 +140,6 @@ function NoiseMeter({ onAlertChange }) {
         <p role="alert" className="text-xs font-semibold text-coral-600 bg-coral-50 px-3 py-1.5 rounded-xl mb-2">
           {micError}
         </p>
-      )}
-      {alertTriggered && (
-        <div
-          role="alert"
-          className="mb-2 px-3 py-2 rounded-xl bg-coral-600 text-white text-xs sm:text-sm font-black uppercase tracking-wider text-center shadow-md"
-        >
-          🤫 PLEASE BE QUIET!
-        </div>
       )}
       {/* Level bar */}
       <div className="h-4 bg-slate-100 rounded-full overflow-hidden mb-2">

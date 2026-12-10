@@ -49,7 +49,17 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
+        navigateFallbackDenylist: [/^\/__\/auth/, /^\/__\//],
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/(.*\.googleapis\.com|.*\.firebaseapp\.com|accounts\.google\.com)\/.*/i,
+            handler: 'NetworkOnly',
+          },
+        ],
       },
     }),
   ],
