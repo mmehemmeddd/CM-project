@@ -91,7 +91,7 @@ export default function LoginScreen({ students = [] }) {
             ClassPulse
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Mahammad Mammadova&apos;s Classroom LMS
+            Mahammad&apos;s Class
           </p>
         </div>
 

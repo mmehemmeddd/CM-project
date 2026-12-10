@@ -328,7 +328,7 @@ export default function StudentPortal({
                 <div className="text-5xl">📖</div>
                 <p className="text-base font-bold text-slate-700">No lessons published yet</p>
                 <p className="text-xs text-slate-400">
-                  Check back soon when Mahammad Mammadov publishes new lessons.
+                  Check back soon when Mahammad&apos;s Class publishes new lessons.
                 </p>
               </div>
             ) : (

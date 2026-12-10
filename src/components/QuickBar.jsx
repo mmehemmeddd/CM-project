@@ -118,6 +118,24 @@ function NoiseMeter() {
           {micError}
         </p>
       )}
+      {alertTriggered && (
+        <>
+          <div
+            role="alert"
+            className="mb-2 px-3 py-2 rounded-xl bg-coral-500 text-white text-xs sm:text-sm font-extrabold text-center shadow-md animate-bounce-in"
+          >
+            🤫 Please be quiet! Classroom noise is too loud.
+          </div>
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-6 py-3.5 rounded-2xl bg-coral-600 text-white shadow-2xl border-2 border-coral-300 text-sm sm:text-base font-extrabold flex items-center gap-2 animate-bounce-in"
+          >
+            <span className="text-xl">🤫</span>
+            <span>Please be quiet! Too much noise!</span>
+          </div>
+        </>
+      )}
       {/* Level bar */}
       <div className="h-4 bg-slate-100 rounded-full overflow-hidden mb-2">
         <div
