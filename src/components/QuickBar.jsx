@@ -129,12 +129,13 @@ function NoiseMeter() {
           <div
             role="alert"
             aria-live="assertive"
-            className="fixed inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 top-20 z-50 px-8 py-6 rounded-3xl bg-coral-600 text-white shadow-2xl border-4 border-white/80 text-center animate-bounce-in"
+            className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-coral-600/95 backdrop-blur-md text-white p-6 text-center animate-bounce-in pointer-events-none"
           >
-            <p className="text-3xl sm:text-5xl font-black uppercase tracking-wider">
-              🤫 PLEASE BE QUIET!
+            <div className="text-7xl sm:text-9xl mb-4">🤫</div>
+            <p className="text-5xl sm:text-7xl md:text-8xl font-black uppercase tracking-wider leading-none drop-shadow-lg">
+              PLEASE BE QUIET!
             </p>
-            <p className="text-xs sm:text-sm font-bold uppercase tracking-widest mt-1 text-coral-100">
+            <p className="text-lg sm:text-2xl md:text-3xl font-extrabold uppercase tracking-widest mt-4 text-coral-100">
               TOO MUCH NOISE IN THE CLASSROOM
             </p>
           </div>
