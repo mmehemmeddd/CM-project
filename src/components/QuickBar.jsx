@@ -3,16 +3,34 @@ import { Mic, MicOff, Timer, Play, Pause, RotateCcw, Volume2 } from 'lucide-reac
 import { playAlertSound } from '../utils/sounds';
 
 export default function QuickBar() {
+  const [noiseAlert, setNoiseAlert] = useState(false);
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
-      <NoiseMeter />
-      <CountdownTimer />
+    <div className="space-y-3 mb-4">
+      {noiseAlert && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="w-full px-6 py-6 rounded-3xl bg-coral-600 text-white shadow-xl border-4 border-coral-300 text-center animate-bounce-in"
+        >
+          <p className="text-3xl sm:text-5xl md:text-6xl font-black uppercase tracking-wider leading-tight">
+            🤫 PLEASE BE QUIET!
+          </p>
+          <p className="text-sm sm:text-lg font-extrabold uppercase tracking-widest mt-2 text-coral-100">
+            TOO MUCH NOISE IN THE CLASSROOM
+          </p>
+        </div>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <NoiseMeter onAlertChange={setNoiseAlert} />
+        <CountdownTimer />
+      </div>
     </div>
   );
 }
 
 // ─── Noise Meter ─────────────────────────────────────────
-function NoiseMeter() {
+function NoiseMeter({ onAlertChange }) {
   const [isListening, setIsListening] = useState(false);
   const [level, setLevel] = useState(0);
   const [threshold, setThreshold] = useState(70);
@@ -69,14 +87,19 @@ function NoiseMeter() {
   useEffect(() => {
     if (level > threshold && !alertTriggered) {
       setAlertTriggered(true);
+      onAlertChange?.(true);
       playAlertSound();
       clearTimeout(alertTimeoutRef.current);
-      alertTimeoutRef.current = setTimeout(() => setAlertTriggered(false), 3000);
+      alertTimeoutRef.current = setTimeout(() => {
+        setAlertTriggered(false);
+        onAlertChange?.(false);
+      }, 3000);
     }
-  }, [level, threshold, alertTriggered]);
+  }, [level, threshold, alertTriggered, onAlertChange]);
 
   useEffect(() => () => {
     stopListening();
+    onAlertChange?.(false);
     clearTimeout(alertTimeoutRef.current);
   }, []);
 
@@ -119,27 +142,12 @@ function NoiseMeter() {
         </p>
       )}
       {alertTriggered && (
-        <>
-          <div
-            role="alert"
-            className="mb-2 px-3 py-2.5 rounded-xl bg-coral-600 text-white text-sm sm:text-base font-black uppercase tracking-wider text-center shadow-md animate-bounce-in"
-          >
-            🤫 PLEASE BE QUIET!
-          </div>
-          <div
-            role="alert"
-            aria-live="assertive"
-            className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-coral-600/95 backdrop-blur-md text-white p-6 text-center animate-bounce-in pointer-events-none"
-          >
-            <div className="text-7xl sm:text-9xl mb-4">🤫</div>
-            <p className="text-5xl sm:text-7xl md:text-8xl font-black uppercase tracking-wider leading-none drop-shadow-lg">
-              PLEASE BE QUIET!
-            </p>
-            <p className="text-lg sm:text-2xl md:text-3xl font-extrabold uppercase tracking-widest mt-4 text-coral-100">
-              TOO MUCH NOISE IN THE CLASSROOM
-            </p>
-          </div>
-        </>
+        <div
+          role="alert"
+          className="mb-2 px-3 py-2 rounded-xl bg-coral-600 text-white text-xs sm:text-sm font-black uppercase tracking-wider text-center shadow-md"
+        >
+          🤫 PLEASE BE QUIET!
+        </div>
       )}
       {/* Level bar */}
       <div className="h-4 bg-slate-100 rounded-full overflow-hidden mb-2">
